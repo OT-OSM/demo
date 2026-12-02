@@ -1,1 +1,25 @@
+name: CI Pipeline
 
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  test_and_run:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: echo the name
+        shell: bash
+        run: echo "Hello Vishal, runner is working"
+
+      - name: echo runner info
+        shell: bash
+        run: |
+          echo "Runner name is $RUNNER_NAME"
+          hostname
+          whoami
+          pwd
