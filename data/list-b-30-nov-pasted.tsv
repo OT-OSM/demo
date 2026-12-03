@@ -1,0 +1,50 @@
+serial	vmid	name	status	cpu	ram_gb	disk_gb	date_created
+2	102	s-as-mw-coe-prxy-8-2	running	2	2	30	17/06/26
+3	104	d-as-ap-coe-expt-8-83	running	2	4.1	30	
+4	105	d-as-db-coe-rdis-8-78	running	1	1	30	02/12/25
+5	109	p-as-ap-bpp-bpip-8-3	running	8	16	200	18/11/26
+6	110	d-as-ap-coe-envy-8-154	running	2	2	30	19/02/26
+7	111	p-as-oly-bpp-grfn-8-9	stopped	1	2	50	24/08/26
+8	112	d-as-db-coe-perc-8-55	running	2	2	50	06/11/26
+9	113	q-as-ap-bpp-ntrs-8-16	running	8	16	100	22/10/26
+10	114	d-as-db-coe-psql-8-79	running	2	2	50	02/12/25
+11	116	d-as-db-coe-clck-9-63	running	4	4	30	26/02/26
+12	117	d-as-sw-coe-llm-9-106	running	2	2	30	13/01/26
+13	119	d-as-ap-coe-docs-10-84	running	1	1	30	
+14	121	d-as-ap-coe-wazu-8-171	running	4	8	100	17/02/26
+15	124	d-as-ap-coe-wazu-8-5	running	2	4	50	13/07/26
+16	126	pp-as-ap-bpi-rapl-8-28	running	2	4	50	
+17	128	p-as-ap-bpp-noms-8-93	running	2	2	150	10/12/25
+18	129	p-as-mw-bpp-ngnx-8-52	running	1	1	30	10/12/25
+19	131	p-as-k8-bpp-ctr2-10-10	running	2	6	60	
+20	132	p-as-ap-bpp-vapt-10-221	running	8	8	100	24/06/25
+21	133	d-as-db-coe-perc-8-56	running	2	2	50	06/11/26
+22	135	s-as-ap-bpp-perf-8-4	stopped	8	8	50	25/06/26
+23	136	d-as-db-coe-perc-8-57	running	2	2	50	06/11/26
+24	137	d-as-ap-coe-orch-8-14	running	2	2	30	21/09/26
+25	138	d-as-db-coe-msql-8-103	running	2	4	30	23/01/26
+26	139	p-as-ap-coe-mino-8-18	running	2	2	200	02/01/26
+27	140	p-as-mw-bpi-ngnx-8-65	running	1	1	30	10/12/25
+29	142	p-as-ap-bpp-ucpr-8-48	running	1	1	30	13/12/25
+30	143	p-as-ap-coe-orch-8-34	running	2	2	30	18/12/25
+31	144	d-as-mw-coe-cnsl-8-35	running	2	2	30	25/02/26
+32	145	d-as-db-coe-perc-8-61	running	2	4	100	26/03/26
+34	147	d-as-mw-coe-ngnx-8-89	running	2	2	30	23/01/26
+35	148	s-as-db-coe-psql-8-19	running	2	2	50	18/05/26
+36	149	d-as-ap-coe-hrbr-8-205	running	2	4	100	
+37	150	d-as-ap-coe-jenk-10-114	running	2	4	100	
+38	151	d-as-ap-coe-nbrd-10-93	running	2	4	30	
+39	152	p-as-mw-coe-kclk-8-30	running	2	4	30	02/01/26
+40	153	p-as-mw-bpi-ngnx-8-41	running	1	1	30	10/12/25
+41	154	p-as-ap-bpp-bplc-8-32	running	2	2	30	15/09/26
+42	156	d-as-db-coe-clck-8-24	running	4	4	50	26/02/26
+43	158	p-as-k8-coe-msr1-8-46	running	4	8	100	11/03/26
+44	159	p-as-k8-coe-wrk1-8-94	running	6	12	100	11/03/26
+46	161	d-as-db-coe-perc-8-77	running	2	4	100	26/03/26
+47	162	pp-as-ap-bpi-rapl-10-230	running	4	10	90	
+48	165	q-as-app-bpi-rapl-8-8	running	2	4	50	19/08/26
+49	166	d-as-db-coe-orch-8-12	running	2	2	30	04/05/26
+50	168	d-as-mw-coe-snti-8-25	running	2	4	30	28/05/26
+51	169	d-as-db-coe-prxy	running	2	2	50	06/11/26
+52	170	d-as-db-coe-perc-8-36	running	2	4	30	28/05/26
+53	171	d-as-db-coe-perc-8-37	running	2	2	30	28/05/26
