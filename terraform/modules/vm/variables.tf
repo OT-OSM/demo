@@ -1,0 +1,151 @@
+variable "vm_id" {
+  type = number
+}
+
+variable "node_name" {
+  type = string
+}
+
+variable "name" {
+  type = string
+}
+
+variable "description" {
+  description = "Proxmox description from live /config, e.g. VM 149 live Managed by Terraform. Null means no description in config, omit it."
+  type        = string
+  default     = null
+}
+
+variable "hotplug" {
+  description = "Proxmox hotplug from live /config, e.g. VM 149 live network,disk,usb. Null means unknown, omit it, the provider keeps the live value because hotplug is optional and computed."
+  type        = string
+  default     = null
+}
+
+variable "cpu_affinity" {
+  description = "Proxmox cpu affinity from live /config key affinity, e.g. VM 131 live 0,1. Null means no affinity in config, omit it."
+  type        = string
+  default     = null
+}
+
+variable "initialization_upgrade" {
+  description = "AUDIT ONLY, intentionally not used by the module in v6. Proxmox ciupgrade from live /config, 0 is false, 1 is true, missing is null, e.g. VM 149 live false. fetch.py still captures it into the CSV and the v1plus tfvars, so the live value is on record. The module does NOT declare an initialization block: declaring it in v5 made the provider default datastore_id to local-lvm, which is not live, and the v5 plan wanted to add it to VM 149. Initialization is ignored via lifecycle ignore_changes in main.tf instead."
+  type        = bool
+  default     = null
+}
+
+variable "cpu_cores" {
+  type = number
+}
+
+variable "cpu_type" {
+  description = "Proxmox cpu type from live /config, e.g. host or x86-64-v2-AES. Null means unknown, omit it, never guess host."
+  type        = string
+  default     = null
+}
+
+variable "scsi_hardware" {
+  description = "Proxmox scsihw from live /config, e.g. virtio-scsi-single. Null means unknown, omit it."
+  type        = string
+  default     = null
+}
+
+variable "on_boot" {
+  description = "Proxmox onboot from live /config, 1 is true, 0 is false, missing key is false, not null. fetch.py always writes a bool now, so the provider true default can never turn a missing onboot into true."
+  type        = bool
+  default     = null
+}
+
+variable "cpu_numa" {
+  description = "Proxmox numa from live /config, 1 is true, 0 is false, missing key is false. Provider default is false, so null also means false."
+  type        = bool
+  default     = null
+}
+
+variable "cpu_hotplugged" {
+  description = "Number of hotplugged vCPUs, from Proxmox /config key vcpus (bpg provider cpu.hotplugged is PVE vcpus=N). Missing vcpus means 0, the provider default."
+  type        = number
+  default     = null
+}
+
+variable "nic_queues" {
+  description = "Network device queues from live /config net0 queues option, per VM. Null means unknown, omit it."
+  type        = number
+  default     = null
+}
+
+variable "started" {
+  description = "VM status from live /status/current, running is true, stopped is false. Null means unknown, omit it."
+  type        = bool
+  default     = null
+}
+
+variable "memory_mb" {
+  type = number
+}
+
+variable "disk_gb" {
+  type = number
+}
+
+variable "datastore_id" {
+  description = "Datastore from live config, e.g. local. No default, every entry in tfvars sets it."
+  type        = string
+}
+
+variable "file_format" {
+  description = "Disk file format from live /config, e.g. qcow2 or raw, per VM. Null means unknown, omit it."
+  type        = string
+  default     = null
+}
+
+variable "iothread" {
+  description = "Disk iothread from live /config, per VM. Null means unknown, omit it."
+  type        = bool
+  default     = null
+}
+
+variable "replicate" {
+  description = "Disk replicate from live /config, per VM. Null means unknown, omit it."
+  type        = bool
+  default     = null
+}
+
+variable "bridge" {
+  description = "Bridge from live config, e.g. vmbr0. No default, every entry in tfvars sets it."
+  type        = string
+}
+
+variable "firewall" {
+  description = "NIC firewall from live /config, per VM. Null means unknown, omit it, never guess true."
+  type        = bool
+  default     = null
+}
+
+variable "cdrom_file_id" {
+  description = "CDROM file_id from live /config, e.g. local:iso/ubuntu-24.04-live-server-amd64.iso, or none. None is a real live value, VM 151 live file_id is none on ide2, and the module includes a cdrom block for it. Null or empty means no cdrom in live config, omit the block. Do not force the ubuntu24 iso."
+  type        = string
+  default     = null
+}
+
+variable "cdrom_interface" {
+  description = "CDROM interface from live /config, e.g. ide2. Null means ide2 when a cdrom block is used."
+  type        = string
+  default     = null
+}
+
+variable "tags" {
+  type    = list(string)
+  default = []
+}
+
+variable "ostype" {
+  description = "Proxmox ostype from live config, e.g. l26. No fallback, every entry in tfvars sets it."
+  type        = string
+}
+
+variable "machine" {
+  description = "Proxmox machine type from live config, e.g. q35. Empty means not set in config."
+  type        = string
+  default     = ""
+}
