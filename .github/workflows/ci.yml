@@ -1,25 +1,46 @@
-name: CI Pipeline
+name: Check Proxmox Connectivity
 
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-  test_and_run:
+  ping-check:
     runs-on: self-hosted
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: echo the name
-        shell: bash
-        run: echo "Hello Vishal, runner is working"
-
-      - name: echo runner info
+      - name: Ping Ashwathama
         shell: bash
         run: |
-          echo "Runner name is $RUNNER_NAME"
-          hostname
-          whoami
-          pwd
+          echo "Pinging Ashwathama 192.168.10.211"
+          ping -c 2 192.168.10.211
+
+      - name: Ping Hercules
+        shell: bash
+        run: |
+          echo "Pinging Hercules 192.168.10.212"
+          ping -c 2 192.168.10.212
+
+      - name: Ping Hanuman
+        shell: bash
+        run: |
+          echo "Pinging Hanuman 192.168.10.213"
+          ping -c 2 192.168.10.213
+
+      - name: Check Proxmox API
+        shell: bash
+        run: |
+          echo "Checking Ashwathama API"
+          curl -k -s https://192.168.10.211:8006/api2/json/version | head -c 200
+          echo ""
+          echo "Checking Hercules API"
+          curl -k -s https://192.168.10.212:8006/api2/json/version | head -c 200
+          echo ""
+          echo "Checking Hanuman API"
+          curl -k -s https://192.168.10.213:8006/api2/json/version | head -c 200
+          echo ""
+          echo "All three ping checks done"
