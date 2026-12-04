@@ -1,291 +1,14 @@
 #!/usr/bin/env python3
-"""Fetch live VM config from Proxmox, read-only, and write enriched exports.
+"""Fetch live VM config from Proxmox, read-only, and write exports.
 
-Usage, on Vishal's laptop, where the token lives:
+Version 3.12, 2026-12-04. Ashwathama only in this repo.
+Usage, on the laptop, token in an env var only:
   export PVE_TOKEN_ASHWATHAMA='vishal@pam!vishal_read_only=<secret>'
-  python3 fetch.py --host ashwathama.opstree.net --node op-srv-01 --out out/ashwathama_vms_config.csv --tfvars vms.auto.tfvars --tfvars-v1 vms-v1.auto.tfvars --inventory-out out/ashwathama_vms_inventory.csv
-
-This is version 3.11, 2026-12-04, based on version 3.10.
-New in version 3.11, v14, 3-site pack, plain Terraform, S3 state:
-- --site ashwathama | hercules | hanuman. One flag picks the site
-  instead of hardcoding Ashwathama only. Ashwathama is the default
-  when --site is omitted, so every existing command keeps working.
-  Each site has its own host IP, node and token env var, see SITES.
-  Ashwathama: 192.168.10.211, node op-srv-01, token env
-  PVE_TOKEN_ASHWATHAMA. Hercules: 192.168.10.212, node UNKNOWN,
-  token env PVE_TOKEN_HERCULES. Hanuman: 192.168.10.213, node
-  UNKNOWN, token env PVE_TOKEN_HANUMAN. The node names for
-  Hercules and Hanuman have not been discovered yet, they are
-  NOT guessed here: --site hercules or --site hanuman without
-  --node exits with an error and tells you to pass --node with
-  the discovered node name. --host and --node always override
-  the site defaults when given explicitly. Output paths also
-  default per site, out/<site>_vms_config.csv and so on, so a
-  Hercules fetch never overwrites the Ashwathama files.
-  Example, after the Hercules node is discovered:
-    export PVE_TOKEN_HERCULES='vishal@pam!token=<secret>'
-    python3 fetch.py --site hercules --node <node name> --tfvars-v1plus hercules-v1plus.auto.tfvars
-  Then copy hercules-v1plus.auto.tfvars to
-  terraform/hercules/vms.auto.tfvars and run terraform fmt.
-
-This is version 3.10, 2026-12-04, based on version 3.9.
-New in version 3.10, readable tfvars format:
-- disks, network_devices and tags are written one item per line,
-  one field per line inside each disk/NIC object, closing bracket
-  on its own line, instead of one long single line. Vishal asked
-  for this 2026-12-04, the single-line disks and tags were hard
-  to read. Values are identical, only whitespace changes. Field
-  keys use a single space, the same style fetch.py already uses
-  for every other field, and terraform fmt aligns them, verified
-  2026-12-04: fmt keeps the multi-line disks and tags and only
-  aligns the equals signs. Empty tags stay
-  tags = [] on one line. The uploaded v13 tfvars was reformatted
-  the same way and verified value-identical, 59 entries, 55 VMs
-  plus 4 templates, before this change was made to fetch.py, so
-  the next fetch generates the readable format directly and does
-  not overwrite the pretty file with single-line lists again.
-- Note the live fetch 2026-12-04 requested only 59 VMs, templates
-  101, 125, 127, 157 only. Templates 103, 106, 108 are not in the
-  live Proxmox listing that day, so 59 is the correct total for
-  that day, plan 59 to import, 2 to change. See IMPORT-62.md.
-
-This is version 3.9, 2026-12-04, based on version 3.8.
-New in version 3.9, v13, fixing the v12 template plan:
-- The v12 local plan was 59 to import, 0 to add, 5 to change,
-  0 to destroy, not the expected 62 to import, 2 to change.
-  The 3 extra changes were templates 101, 125 and 127, all
-  on_boot true -> false. Live Proxmox has onboot set on those
-  3 templates, the other 4 templates have no onboot key, so
-  False. The v12 module forced on_boot false and started
-  false for every template, which disagreed with live for
-  those 3. That force was the bug, not the fetch: fetch.py
-  already captures on_boot per template from /config with
-  parse_onboot, and started per template from /status/current
-  with parse_started, exactly as for VMs, and writes both
-  into the templates map. No fetch logic changed in 3.9,
-  only this note. The module now uses the live on_boot and
-  started values for templates, same as for VMs. A template
-  with on_boot true does not start: template = true means
-  Proxmox never starts it, and live started is false for all
-  7 templates, their status is stopped. Only template = true
-  is forced for the templates map now.
-- The 59 import count in the v12 plan is also explained in
-  IMPORT-62.md: the import blocks in terraform/main.tf cover
-  all 7 templates, for_each over var.templates, verified by
-  reading main.tf in v13. 62 total resources, 59 import and
-  5 change with 2 overlap (VM 139 and VM 168 are imported
-  and changed) means 3 resources were in change but not in
-  import, which only happens when they are already in local
-  state on the laptop. Check with terraform state list in
-  terraform/ before planning, see IMPORT-62.md.
-
-This is version 3.8, 2026-12-04, based on version 3.7.
-New in version 3.8, v12, importing the 7 templates and the RAM override:
-- Templates are no longer excluded. The 7 templates proven by
-  the live fetch 2026-12-03, 101, 103, 106, 108, 125, 127, 157,
-  are fetched the same way as VMs, from /config and
-  /status/current, per template, no guessed values, and written
-  into a separate "templates" map in the tfvars files, never
-  into the "vms" map. A template in the vms map would make
-  Terraform try to start it as a regular VM. The module
-  sets template = true for entries in the templates map and
-  uses the live on_boot and started values per template, see
-  v13: v12 forced on_boot false and started false for all
-  templates, and the v12 plan showed on_boot true -> false
-  for templates 101, 125 and 127, whose live onboot is set.
-  The v1plus file now
-  carries both maps, vms = {...} and templates = {...}, so
-  one cp copies both into terraform/. The v1 legacy file
-  stays VMs only. The summary prints templates_in_tfvars.
-- RAM override, VM 139 and VM 168, from Vishal screenshots
-  2026-12-04. VM 139: original white 2 GB, pending orange
-  4 GB. VM 168: original white 4 GB, pending orange 2 GB.
-  Live /config already holds the pending values, 139 is 4096
-  and 168 is 2048, because the change was made in Proxmox
-  but the VMs were not restarted. RAM_OVERRIDE maps 139 to
-  2048 and 168 to 4096, the original white values, and fetch
-  writes the override into tfvars, not the live config value.
-  The config CSV keeps both: RAM MB is the tfvars value,
-  RAM MB Live is the live config value, RAM Override is true
-  only for those two VMs. The summary records ram_overrides
-  with live and tfvars values. This is a manual override,
-  not a live capture: if the VMs are restarted, the pending
-  values apply, and the override must be removed from
-  fetch.py first, or Terraform will set RAM back to the
-  original values on the next apply. See IMPORT-62.md.
-- The v1plus schema changes in v12: the file now has a
-  templates map after the vms map, and the RAM override is
-  applied to VM 139 and VM 168. A v11 v1plus tfvars does
-  NOT fit the v12 module for templates, it has no templates
-  map, regenerate it. A v11 file still validates for the 55
-  VMs, because templates defaults to an empty map, but the
-  7 templates would not be imported.
-This is version 3.7, 2026-12-04, based on version 3.6.
-New in version 3.7, v11, fixing the v10 plan (55 to import, 1 to change):
-- Do NOT apply v10. The v10 plan wanted, on VM 100 only, a
-  + memory block, dedicated 512, floating 0, keep_hugepages
-  false, shared 0. Backup and agent are fixed, bios and disks
-  match, no other diffs. The 403 lines at the end of the plan
-  are expected VM.Monitor warnings, ignore them.
-- Live config for VM 100, curl 2026-12-04, /nodes/op-srv-01/
-  qemu/100/config, grep memory, balloon, agent, bios, machine:
-  only "agent": "1" and "memory": "512", plus an smbios1 uuid.
-  No balloon key, no bios key, no machine key. CSV row for
-  VM 100: RAM MB 512, Agent Enabled True, BIOS blank, Machine
-  blank. tfvars for VM 100: memory_mb 512. The value 512 is
-  correct in live, in the CSV and in tfvars. The provider
-  import did not populate the memory block in state for this
-  VM, so Terraform wants to add a block that is already live.
-  It is a provider import gap, not a real RAM change.
-- fetch.py now writes memory_ignore per VM into the v1plus
-  tfvars and the config CSV. It is true only for VM 100,
-  false for every other VM, never guessed, never copied.
-  The module declares the memory block only when
-  memory_ignore is false. For VM 100 the block is omitted,
-  so Terraform leaves live RAM 512 untouched. For the other
-  54 VMs the block is declared exactly as before.
-- To change VM 100 RAM later, remove the flag first, or the
-  change will not be applied. That is written in IMPORT-55.md.
-This is version 3.6, 2026-12-04, based on version 3.5.
-New in version 3.6, v10, fixing the v9 plan (55 to import, 2 to change):
-- Do NOT apply v9. The v9 plan wanted, on VM 100, disk scsi1
-  backup false -> true, and a + memory block, dedicated 512.
-  On VM 118 it wanted a + agent block, enabled true.
-  No other diffs. Bios and disk sizes now matched.
-- fetch.py now writes disk backup per disk into the v1plus
-  tfvars disks list. backup=0 in the disk option string is
-  false, backup=1 is true, a missing backup key is null,
-  never guessed. VM 100 scsi1 live is backup=0, see the
-  Proxmox screenshot 2026-12-04, scsi0 has no backup key,
-  so it stays null and the provider default applies.
-- fetch.py now writes agent_enabled per VM into the v1plus
-  tfvars. /config key "agent": 1 or enabled=1 is true,
-  0 or enabled=0 is false, missing is null, never forced
-  true. VM 118 live agent is off or absent, so its tfvars
-  agent_enabled is false or null and the module omits the
-  agent block. A normal VM with agent 1 keeps agent true.
-- The v1plus schema changes in v10: disks entries gain a
-  backup field, and agent_enabled is added per VM. A v9
-  v1plus tfvars does NOT fit the v10 module, regenerate it.
-- Memory capture is NOT changed in v10. VM 100 memory_mb
-  is already 512, matching the Proxmox screenshot, so the
-  + memory block in the v9 plan is not explained by the
-  tfvars values alone. If it persists in the v10 plan, paste
-  the full VM 100 block and the qm config 100 memory,
-  balloon and agent lines, see IMPORT-55.md.
-This is version 3.5, 2026-12-04, based on version 3.4.
-New in version 3.5, v9, fixing the v8 plan (55 to import, 4 to change):
-- Do NOT apply v8. The v8 module declared only one disk, scsi0,
-  so the v8 plan wanted to delete every second disk: VM 100 scsi1
-  700 GB, VM 118 scsi1 50 GB and scsi2 50 GB, VM 146 scsi1 50 GB,
-  VM 160 scsi1 50 GB. The v9 module declares every data disk.
-- fetch.py now writes ALL data disks per VM into the v1plus
-  tfvars, as a disks list, not just the primary disk. The
-  PRIMARY_DISK override still decides which disk is primary
-  for the legacy v1 file, but the v1plus file and the v2 file
-  now carry every data disk, so Terraform no longer proposes
-  a disk removal.
-- bios is now captured per VM from /config key "bios", e.g.
-  VM 118 live "ovmf", VM 100 live "seabios". Missing means
-  null, never a guessed seabios. The v8 plan showed VM 118
-  bios ovmf -> seabios because bios was never captured.
-- The v1plus schema changes in v9: the single disk fields
-  disk_gb, datastore_id, file_format, replicate and iothread
-  are replaced by the disks list, and bios is added. The v1
-  file is unchanged, first disk and first NIC only, and is
-  not used by terraform/. Do not mix a v8 v1plus tfvars with
-  the v9 module, regenerate it with fetch.py 3.5 on the laptop.
-This is version 3.4, 2026-12-04, based on version 3.3.
-New in version 3.4:
-- PRIMARY_DISK override for multi-disk VMs, confirmed by Vishal
-  2026-12-03: VM 100 main disk 30 GB on scsi0, other disk 700 GB
-  is backup, all VM backups land there; VM 118, VM 146 and VM 160
-  have the OS on scsi0. When a multi-disk VM is in PRIMARY_DISK,
-  scsi0 is used as the primary disk in tfvars, the second disk
-  is NOT in Terraform, all disks are still recorded in the disks
-  CSV, and the run summary warns to check the plan for a disk
-  removal before apply. A multi-disk VM not in PRIMARY_DISK is
-  still excluded as ambiguous, never silently chosen.
-- Disk sizes, datastores and formats are never hardcoded here.
-  They come from the live Proxmox fetch on the laptop that runs
-  the plan. The override only chooses the interface, scsi0.
-This is version 3.3, 2026-12-03, based on version 3.2.
-New in version 3.3, v5, final 3 VMs from the v4 plan:
-- cpu affinity per VM, from Proxmox /config key "affinity",
-  e.g. VM 131 live "0,1". Missing means null, omit it.
-- description per VM, from Proxmox /config key "description",
-  e.g. VM 149 live "Managed by Terraform.". Missing or empty
-  means null, omit it.
-- hotplug per VM, from Proxmox /config key "hotplug", e.g.
-  VM 149 live "network,disk,usb". Missing means null, omit it.
-  hotplug is optional and computed in the provider schema, so
-  omitting it keeps the live value and shows no diff.
-- initialization upgrade per VM, from Proxmox /config key
-  "ciupgrade", 0 is false, 1 is true, missing is null. The
-  bpg provider maps initialization.upgrade to PVE ciupgrade
-  (provider source: Upgrade CustomBool json ciupgrade). Only
-  a VM with ciupgrade set in config gets an initialization
-  block, e.g. VM 149 live upgrade false.
-- cdrom file_id "none" is a real live value, not null. The
-  v3 and v4 module omitted the cdrom block when file_id was
-  "none", and the v4 plan showed VM 151 live cdrom file_id
-  "none" being removed. fetch.py already wrote "none", the
-  fix is in the module, see terraform/modules/vm/main.tf.
-This is version 3.2, 2026-12-03, based on version 3.1.
-New in version 3.2:
-- on_boot missing in config means False, not null, because Proxmox
-  treats a missing onboot key as 0 and the provider defaults to true.
-- Per-VM cpu numa from config "numa", cpu hotplugged from config
-  "vcpus", and NIC queues from the net0 "queues" option.
-- Per-VM fields, no module defaults: cpu type, scsi hardware, on_boot,
-  started, cdrom file_id and interface, disk file_format, replicate
-  and iothread, NIC firewall. These come from /config and
-  /status/current per VM, and are written to the config CSV, the
-  inventory CSV, the v2 tfvars, and a new v1-plus tfvars file.
-  The v2 plan showed 18 VMs differing from the v2 module defaults
-  (host, qcow2, firewall true, virtio-scsi-single, ubuntu24 cdrom),
-  so those defaults were removed. A null value means unknown, never
-  a guessed default.
-This is version 3, clean rebuild 2026-12-03, based on version 2 (M1).
-New in version 3:
-- Writes a reconciliation inventory file, one row per VM listed on
-  the node, with VM ID, name, status and template flag. That file is
-  the input for a future 62 vs 53 style comparison, so the question
-  can be answered from the file itself, no guessing from totals.
-- Writes a v1 schema tfvars file when --tfvars-v1 is given, using
-  the first data disk and first NIC only, with a warning in the
-  summary when a VM has more than one data disk or NIC. The v1
-  file matches the Terraform pack in terraform/, which uses the
-  v1 schema. The default tfvars stays v2 schema (disks and
-  network_devices as lists). Do not mix v1 tfvars with the v2
-  module, and do not mix v2 tfvars with the v1 module.
-Changes from version 1, kept from version 2:
-- All disks and all NICs are captured, not only the first disk and NIC.
-- Disk sizes are parsed without truncation: 1.5G stays 1.5, 1T is 1024 GB,
-  512M is 0.5 GB. A size that cannot be parsed is None, never 0.
-- CD-ROM and cloud-init devices are classified separately from data disks
-  and are never chosen as the data disk. EFI disk and TPM state are also
-  classified separately.
-- Template status and configured sockets are exported. Absent values are
-  None, distinguishable from zero, in CSV they are empty, in tfvars they
-  are null or omitted, never a guessed default.
-- A structured run summary is printed and written to a JSON file:
-  requested, fetched, failed, excluded, template counts, with VM IDs
-  and reasons. A partial run is marked PARTIAL, previous successful
-  outputs are preserved, and the exit code is nonzero on fetch failure.
-- Terraform strings are HCL-escaped with json.dumps. Unknown fields are
-  preserved as null, never replaced by a default.
-- TLS verification is explicit and OFF by default (verify=False), because
-  Proxmox uses a self-signed certificate on port 8006. Suppressing the
-  urllib3 warning is NOT certificate verification. Use --tls-verify to
-  turn verification on, it will fail against the self-signed cert unless
-  the cert is trusted. Say so plainly, do not present suppression as
-  verification.
-- Credentials come from an environment variable only. Errors are redacted
-  so the token never appears in output. API access is GET only.
-
-Read-only only. Only session.get, no POST, PUT, DELETE, no sudo,
-no apply, no VM or host change.
+  python3 fetch.py --site ashwathama --tfvars-v1plus vms-v1plus.auto.tfvars
+  cp vms-v1plus.auto.tfvars terraform/ashwathama/vms.auto.tfvars
+  cd terraform/ashwathama && terraform fmt && terraform validate && terraform plan
+--site also accepts hercules or hanuman, with --node, for later.
+Read-only: only GET, no POST, PUT or DELETE. No secrets in output.
 """
 import argparse
 import csv
@@ -305,49 +28,23 @@ NIC_KEYS = re.compile(r"^net\d+$")
 SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)([KMGT])$")
 UNIT_BYTES = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
 
-# Primary disk override, confirmed by Vishal 2026-12-03.
-# VM 100: main disk 30 GB, other disk 700 GB is backup, all VM
-# backups land there. VM 118, VM 146, VM 160: OS is on scsi0.
-# Only the interface is fixed here. Size, datastore and format
-# come from the live fetch, never from a hardcoded value.
+# Primary disk, confirmed 2026-12-03: VM 100 main disk is 30 GB,
+# other disk 700 GB holds backups. VMs 118, 146, 160: OS on scsi0.
+# Only the interface is fixed here, size and format come from live.
 PRIMARY_DISK = {"100": "scsi0", "118": "scsi0", "146": "scsi0", "160": "scsi0"}
 
-# Memory ignore, VM 100 only, confirmed by live evidence 2026-12-04.
-# v10 plan: 55 to import, 1 to change, only VM 100, only a
-# + memory block, dedicated 512. Live /config for VM 100 has
-# only "memory": "512" and "agent": "1", no balloon key, no bios
-# key, no machine key. CSV and tfvars both say RAM 512. The value
-# is correct, the provider import did not populate the memory
-# block in state for this VM. The module omits the memory block
-# only for a VM in this set, so live RAM stays 512 untouched.
-# Every other VM keeps memory managed as before. To change VM 100
-# RAM later, remove VM 100 from this set first.
+# VM 100 only: provider import leaves its memory block empty in state,
+# so the module omits the block and live RAM 512 stays untouched.
 MEMORY_IGNORE_VM_IDS = {100}
 
-# RAM override, VM 139 and VM 168 only, confirmed by Vishal
-# screenshots 2026-12-04. VM 139: original white 2 GB, pending
-# orange 4 GB. VM 168: original white 4 GB, pending orange 2 GB.
-# Live /config already holds the pending values, 139 is 4096
-# and 168 is 2048, because the change was made in Proxmox but
-# the VMs were not restarted. The override writes the original
-# white values into tfvars, 139 is 2048 and 168 is 4096, so
-# Terraform manages the original RAM, not the pending value.
-# Every other VM keeps the live config value, never copied
-# from these two. If the VMs are restarted, the pending values
-# apply, and this override must be removed first, or the next
-# apply will set RAM back to the original values. The live
-# value is kept in the CSV as RAM MB Live and in the summary
-# as ram_overrides, so the override is visible, not hidden.
-RAM_OVERRIDE = {139: 2048, 168: 4096}
+# RAM override removed 2026-12-04: VMs 139 and 168 were restarted,
+# live RAM now matches tfvars (139 is 2048, 168 is 4096). Keep empty.
+RAM_OVERRIDE = {}
 
 
 
-# Sites, v14, 2026-12-04. Three separate Proxmox clusters, not
-# dev/staging/prod. Host IPs are known, node names for Hercules
-# and Hanuman are NOT known yet and are not guessed: None here
-# means --site hercules or --site hanuman must be given --node.
-# Token env vars are per site, so a token for one site is never
-# sent to another site by mistake.
+# Three separate Proxmox clusters, not dev/staging/prod. Hercules and
+# Hanuman node names are not known yet, so --site needs --node there.
 SITES = {
     "ashwathama": {"host": "ashwathama.opstree.net", "node": "op-srv-01",
                    "ip": "192.168.10.211", "token_env": "PVE_TOKEN_ASHWATHAMA"},
@@ -511,12 +208,8 @@ def parse_nic_device(key, raw):
 
 
 def parse_agent(raw):
-    # Proxmox /config key "agent". Forms seen in the wild: "1",
-    # "0", "enabled=1", "enabled=0", "1,fstrim_cloned_disks=1".
-    # Missing key means null, never forced true: the v9 plan
-    # showed a + agent block on VM 118 because the module
-    # always set agent enabled true, while live 118 has no
-    # agent. A null here means the module omits the block.
+    # Agent key forms: "1", "0", "enabled=1", "enabled=0". Missing means null,
+    # never forced true, or the plan adds an agent block that is not live.
     if raw is None or raw == "":
         return None
     text = str(raw).strip()
@@ -566,33 +259,24 @@ def parse_template(config, listing):
 
 
 def parse_onboot(value):
-    # Proxmox treats a missing onboot key as 0, meaning do not start on
-    # node boot. The bpg provider defaults on_boot to true when the
-    # argument is omitted, so returning None here would make Terraform
-    # propose false -> true for every VM with no onboot key. That is
-    # exactly the 4x on_boot diff in the v3 plan. Missing means False.
+    # Missing onboot means False. None would let the provider default to true
+    # and propose false -> true for every VM with no onboot key.
     if value in (1, "1", True, "true"):
         return True
     return False
 
 
 def parse_numa(value):
-    # Same missing-key rule as onboot. Proxmox config key "numa", 1 is
-    # true, 0 is false, missing is 0. The provider defaults cpu.numa
-    # to false, so missing as False matches both live and provider.
+    # Same missing-key rule as onboot. Missing numa means False,
+    # which matches both live and the provider default.
     if value in (1, "1", True, "true"):
         return True
     return False
 
 
 def parse_bios(value):
-    # Proxmox /config key "bios", e.g. "seabios" or "ovmf".
-    # Missing or empty means null, never a guessed seabios:
-    # the v8 plan showed VM 118 live ovmf -> seabios because
-    # bios was never captured and the provider defaulted to
-    # seabios. A null bios in tfvars means the module omits
-    # it and the provider default applies, which is visible
-    # in the plan, not hidden by a guessed default.
+    # BIOS from /config, e.g. seabios or ovmf. Missing means null,
+    # never a guessed seabios, or VM 118 live ovmf becomes seabios.
     if value is None:
         return None
     text = str(value).strip()
@@ -600,26 +284,15 @@ def parse_bios(value):
 
 
 def parse_hotplugged(cfg):
-    # bpg provider cpu.hotplugged maps to the Proxmox config key
-    # "vcpus" (provider audit: cpu.hotplugged is PVE vcpus=N).
-    # Proxmox: vcpus is the number of vCPUs plugged in when the VM
-    # starts, max is sockets * cores. If vcpus is absent, Proxmox
-    # starts sockets * cores and the provider default hotplugged is
-    # 0, so missing means 0. The raw vcpus value is also exported
-    # in the CSV so the next plan can be checked against it.
+    # hotplugged maps to /config vcpus. Missing means 0, the provider default.
+    # The raw vcpus value is also in the CSV, for checking the next plan.
     value = parse_int_or_none(cfg.get("vcpus")) if cfg else None
     return value if value is not None else 0
 
 
 def parse_ciupgrade(value):
-    # Proxmox /config key "ciupgrade", the source of the bpg
-    # provider initialization.upgrade attribute (provider
-    # source: Upgrade CustomBool json:"ciupgrade,omitempty").
-    # 0 is false, 1 is true. Missing means null, not false:
-    # Proxmox defaults ciupgrade to true, and a VM with no
-    # ciupgrade key has no initialization block in live state,
-    # so omitting the block matches. Only a VM with ciupgrade
-    # set, e.g. VM 149 with 0, gets a block.
+    # ciupgrade from /config: 0 is false, 1 is true, missing means null.
+    # Only a VM with ciupgrade set, e.g. VM 149 with 0, gets a block.
     if value in (1, "1", True, "true"):
         return True
     if value in (0, "0", False, "false"):
@@ -628,14 +301,8 @@ def parse_ciupgrade(value):
 
 
 def parse_started(status, listing):
-    # Checked for the same missing-means-false trap as onboot.
-    # It does not apply here. A missing status is unknown, not
-    # stopped: /status/current always returns a status string for
-    # a VM that exists, and a missing value means the status fetch
-    # failed, which is already recorded as a failed VM. Returning
-    # False would invent a stopped VM. So unknown stays None, the
-    # module omits started, and the plan shows it instead of
-    # silently starting a VM that may be stopped on purpose.
+    # Missing status is unknown, not stopped. Unknown stays None, the module
+    # omits started, and the plan shows it instead of starting a stopped VM.
     value = None
     if status:
         value = status.get("status")
@@ -693,14 +360,7 @@ def hcl_value(value):
 
 
 def hcl_disk_lines(disks, indent="    "):
-    """One data disk per block, one field per line, readable format.
-
-    Version 3.10, 2026-12-04: disks were one long single line, which
-    Vishal asked to expand. Field keys use a single space, the
-    same style fetch.py already uses for every other field.
-    Run terraform fmt to align them, it keeps the multi-line
-    disks and tags and only aligns the equals signs.
-    """
+    """One data disk per block, one field per line. Run terraform fmt to align."""
     data = [d for d in disks if d["kind"] == "data"]
     if not data:
         return [indent + "disks = []"]
@@ -748,11 +408,7 @@ def hcl_nic_lines(nics, indent="    "):
 
 
 def hcl_tags_lines(tags, indent="    "):
-    """One tag per line, closing bracket on its own line.
-
-    Version 3.10, 2026-12-04: tags were one long single line, which
-    Vishal asked to expand. Empty tags stay on one line, tags = [].
-    """
+    """One tag per line. Empty tags stay on one line, tags = []."""
     if not tags:
         return [indent + "tags = []"]
     lines = [indent + "tags = ["]
@@ -868,11 +524,8 @@ def main(argv=None):
                         help="Verify the TLS certificate. Default is OFF, see the warning printed at start.")
     args = parser.parse_args(argv)
 
-    # v14, --site resolution. No --site means ashwathama, so every
-    # existing command keeps its old defaults. An explicit flag
-    # always wins over the site default. Hercules and Hanuman have
-    # no node in SITES, so they need --node, the node is never
-    # guessed from Ashwathama or from a provider default.
+    # No --site means ashwathama. Hercules and Hanuman have no node in SITES,
+    # so they need --node, the node is never guessed.
     site = args.site or "ashwathama"
     site_cfg = SITES[site]
     if args.node is None and site_cfg["node"] is None:
@@ -1005,23 +658,13 @@ def main(argv=None):
                 f"multi-disk VM {vmid} included with primary {primary_disk['interface']}, "
                 "all data disks are in the tfvars disks list, check the plan shows no disk removal before apply"
             )
-        # For tfvars, ALL data disks are managed. v8 kept only
-        # the primary disk, so the v8 plan wanted to delete the
-        # second disks of VM 100, 118, 146 and 160. The primary
-        # disk override still decides the primary for the legacy
-        # v1 file, which keeps first disk only, but the v2 and
-        # v1plus files carry every data disk.
+        # All data disks are managed. v8 kept only scsi0, so its plan
+        # wanted to delete the second disks of VMs 100, 118, 146, 160.
         tfvars_disks = data_disks
         cpu = parse_int_or_none(cfg.get("cores", listing.get("cpus")))
         sockets = parse_int_or_none(cfg.get("sockets"))
         live_mem_mb = parse_int_or_none(cfg.get("memory"))
-        # RAM override, VM 139 and VM 168 only, see RAM_OVERRIDE.
-        # Live /config holds the pending values, 139 is 4096 and
-        # 168 is 2048, because the change was made in Proxmox but
-        # the VMs were not restarted. mem_mb below is the value
-        # written into tfvars, the original white values. The
-        # live value is kept in RAM MB Live and in the summary,
-        # so the override is visible, not hidden.
+        # RAM_OVERRIDE is empty now, kept for audit. See RAM_OVERRIDE.
         ram_override = vmid in RAM_OVERRIDE
         if ram_override:
             mem_mb = RAM_OVERRIDE[vmid]
@@ -1132,19 +775,8 @@ def main(argv=None):
         })
         summary["fetched"] += 1
 
-        # Templates and VMs share the same validation: a data disk
-        # must exist, and a multi-disk VM or template must have a
-        # confirmed primary disk, never a silently chosen one.
-        # Templates go into the templates map, never the vms map.
-        # A template in the vms map would make Terraform try to
-        # start it as a regular VM. The module sets template
-        # true for the templates map and uses the live on_boot
-        # and started values per template, see terraform/main.tf.
-        # v12 forced on_boot false and started false for all
-        # templates, and the v12 plan showed on_boot true -> false
-        # for templates 101, 125 and 127, whose live onboot is
-        # set. A template with on_boot true does not start,
-        # template = true stops Proxmox starting it.
+        # Templates go in the templates map, never the vms map, or Terraform
+        # would try to start them. Live on_boot and started are used as-is.
         if ambiguous and not primary_override:
             summary["excluded"].append({"vmid": vmid, "reason": "multiple data disks, primary disk ambiguous, see disks CSV, not silently chosen"})
             continue
@@ -1260,11 +892,8 @@ def main(argv=None):
         v1_lines.append("}")
         write_text_atomic(out_tfvars_v1, "\n".join(v1_lines) + "\n")
     if out_tfvars_v1plus:
-        # v12: one file, two maps. vms = {...} then templates = {...}.
-        # Both use hcl_v1plus_entry, the field set of the root vms
-        # and templates variables in terraform/variables.tf. Copy
-        # this one file to terraform/vms.auto.tfvars, it carries
-        # both maps, no second copy step for templates.
+        # One file, two maps: vms, then templates. Copy it to
+        # terraform/ashwathama/vms.auto.tfvars, it carries both.
         v1p_lines = ["vms = {"]
         for vm_id in sorted(tfvars_vms, key=int):
             vm = tfvars_vms[vm_id]
