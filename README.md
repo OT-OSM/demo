@@ -22,6 +22,8 @@ it with the list, and tells you what is different.
 ```
 .
 fetch.py                    Read live VM config from Proxmox, write vms.auto.tfvars
+verify_ashwathama.py        Check live Proxmox against tfvars, PASS or FAIL, read-only
+check_plan.py               Check a plan file against tfvars, names any missing ID
 sheet.py                    Build the sheet CSV from fetch.py output
 README.md                   This file
 S3-STATE.md                 S3 bucket and state file details
@@ -62,6 +64,50 @@ terraform plan
 `terraform init` reads the state from S3. If you have an old local state
 file, run `terraform init -migrate-state` once, it moves it to S3.
 
+## Verify, before you say everything is imported
+
+Run this on your laptop, after fetch, before apply. It proves
+nothing is left behind, it changes nothing.
+
+```bash
+python3 fetch.py --site ashwathama --tfvars-v1plus vms-v1plus.auto.tfvars
+cp vms-v1plus.auto.tfvars terraform/ashwathama/vms.auto.tfvars
+python3 verify_ashwathama.py --tfvars terraform/ashwathama/vms.auto.tfvars --out out/verify.json
+cd terraform/ashwathama
+terraform fmt
+terraform init
+terraform validate
+terraform plan -no-color | tee /tmp/plan-ashwathama.txt
+cd ../..
+python3 check_plan.py --plan /tmp/plan-ashwathama.txt --tfvars terraform/ashwathama/vms.auto.tfvars
+```
+
+What PASS looks like:
+- verify_ashwathama.py prints `PASS: live and tfvars match exactly,
+  nothing left behind.` Live count and tfvars count are the same,
+  no live-only IDs, no tfvars-only IDs, no field mismatches.
+- check_plan.py prints `PASS: plan covers every tfvars entry,
+  nothing to add or destroy.` Imported + updated equals the
+  tfvars count, add is 0, destroy is 0.
+
+What the counts mean:
+- If live is 59 today and tfvars is 59, PASS is 59. The earlier
+  plan showing 58 to import was a plan-side gap, find the one
+  missing ID in the check_plan.py output, it is printed by name.
+- If live is 58 today, one VM or template is gone from Proxmox
+  since 2026-12-03, tfvars must be regenerated from the fresh
+  fetch, and the new tfvars count is 58. Do not keep a stale
+  entry for a VM that no longer exists.
+- If verify shows a live-only ID, that VM is left behind, add it
+  to tfvars by re-running fetch, never by hand. If it shows a
+  tfvars-only ID, that VM is stale, re-run fetch and check the
+  plan again. If it shows a field mismatch, fix fetch.py or the
+  module mapping for that field, do not edit tfvars by hand.
+
+Only when both scripts PASS, and a post-apply plan shows
+`0 to import, 0 to add, 0 to change, 0 to destroy`, can you say
+everything from Ashwathama is imported.
+
 ## Secrets
 
 - Proxmox token and endpoint: per site, in the GitHub Environment
@@ -84,8 +130,9 @@ is no apply step. Apply runs by hand, after a plan is reviewed.
 
 - 58 vs 59: the tfvars file has 59 entries, 55 VMs + 4 templates,
   but the latest plan showed 58 to import, 0 to change. One resource
-  is missing from the import list. Check the plan log before apply
-  and find which ID it is. Do not guess.
+  is missing from the import list. Run check_plan.py on the plan
+  file, it prints the missing ID by name. Do not guess, do not
+  apply until it is found.
 - Templates 103, 106, 108: they were in the live list on 2026-12-03,
   but not in the live list on 2026-12-04. Only 101, 125, 127 and 157
   are in tfvars now. Check in Proxmox if 103, 106 and 108 still exist.
