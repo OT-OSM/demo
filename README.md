@@ -1,3 +1,86 @@
+## v11, 2026-12-04, import 55 VMs, fetch.py 3.7, VM 100 memory ignore
+
+Do NOT apply v10. Its plan was 55 to import, 1 to change: VM 100
+only, a + memory block, dedicated 512. Live /config for VM 100
+has only memory 512 and agent 1, no balloon, bios or machine
+keys, so the value is correct and the provider import did not
+populate the memory block in state. v11 writes memory_ignore
+true only for VM 100, false for the other 54 VMs, and the module
+declares the memory block only when memory_ignore is false,
+using a dynamic memory block. There is no blanket
+ignore_changes on memory. To change VM 100 RAM later, remove
+VM 100 from MEMORY_IGNORE_VM_IDS in fetch.py first. The v1plus
+schema changes: memory_ignore is added per VM. A v10 tfvars does
+not fit the v11 module, regenerate it on the laptop. No
+terraform/vms.auto.tfvars is shipped in this zip, see
+IMPORT-55.md. Read IMPORT-55.md first. It has the
+from-the-beginning commands for the laptop, the expected 55
+to import, 0 to change plan, and the grep counts to check:
+
+## v10, 2026-12-04, import 55 VMs, fetch.py 3.6, disk backup and agent
+
+Do NOT apply v9. Its plan was 55 to import, 2 to change: VM 100
+disk scsi1 backup false -> true, plus a + memory block,
+dedicated 512, and VM 118 a + agent block, enabled true.
+v10 fixes both proven causes: fetch.py 3.6 writes disk backup
+per disk, backup=0 is false, backup=1 is true, missing is null,
+and writes agent_enabled per VM, 1 is true, 0 is false, missing
+is null. The module sets backup in the dynamic disk block and
+declares the agent block only when agent_enabled is true.
+The v1plus schema changes: disks entries gain backup,
+agent_enabled is added per VM. A v9 tfvars does not fit the
+v10 module, regenerate it on the laptop. Memory capture is
+NOT changed in v10: VM 100 memory_mb is already 512, matching
+the screenshot, so the + memory block is not explained by the
+tfvars values alone, see IMPORT-55.md. No
+terraform/vms.auto.tfvars is shipped in this zip, see
+IMPORT-55.md. Read IMPORT-55.md first. It has the
+from-the-beginning commands for the laptop, the expected 55
+to import, 0 to change plan, and the grep counts to check:
+cpu_type 55, scsi1 4, bios ovmf 1, backup false at least 1,
+agent_enabled false at least 1 or null for VMs with no agent key.
+Tests: Ran 37 tests, OK.
+
+## v9, 2026-12-04, import 55 VMs, fetch.py 3.5, all disks and bios
+
+Do NOT apply v8. Its plan was 55 to import, 4 to change: it wanted
+to delete VM 100 scsi1 700 GB, VM 118 scsi1 50 GB and scsi2 50 GB,
+VM 146 scsi1 50 GB, VM 160 scsi1 50 GB, and it wanted VM 118 bios
+ovmf -> seabios. v9 fixes both: fetch.py 3.5 writes every data disk
+per VM into the v1plus tfvars as a disks list, and captures bios
+per VM from /config, VM 118 live is ovmf, VM 100 live is seabios,
+missing means null. The module uses a dynamic disk block over
+var.disks and sets bios = var.bios, with no ignore_changes on disk.
+The v1plus schema changes: disk_gb, datastore_id, file_format,
+replicate and iothread are replaced by the disks list, bios is added.
+A v8 tfvars does not fit the v9 module, regenerate it on the laptop.
+No terraform/vms.auto.tfvars is shipped in this zip, see IMPORT-55.md.
+Read IMPORT-55.md first. It has the from-the-beginning commands
+for the laptop, the expected 55 to import, 0 to change plan, and
+the grep counts to check: cpu_type 55, scsi1 4, bios ovmf 1.
+Tests: Ran 33 tests, OK.
+
+## v8, 2026-12-04, import 55 VMs, fetch.py 3.4
+
+Read IMPORT-55.md first. It has the from-the-beginning commands
+for the laptop, the expected 55 to import, 0 to change plan, and
+the GitHub checklist after the local plan is clean.
+
+- fetch.py 3.4 adds PRIMARY_DISK: VM 100, 118, 146, 160 use
+  scsi0 as primary disk, confirmed by Vishal 2026-12-03. VM 100
+  main disk is 30 GB, the other disk is 700 GB backup. VM 118,
+  146 and 160 have the OS on scsi0. Size, datastore and format
+  come from the live fetch, never hardcoded. Second disk is NOT
+  in Terraform, all disks are in the disks CSV.
+- Scope is 55 VMs, not 51. Templates 101, 103, 106, 108,
+  125, 127, 157 stay excluded. A multi-disk VM not in the
+  override map is still excluded as ambiguous.
+- Tests: Ran 29 tests, OK, 4 new primary-disk tests.
+- The terraform/vms.auto.tfvars in this pack is still the old
+  51 VM file. Do NOT plan on it. Regenerate it on the laptop
+  with fetch.py 3.4 and copy vms-v1plus.auto.tfvars over it,
+  see IMPORT-55.md.
+
 ## v7, 2026-12-03, GitHub-ready, plan pipeline
 
 Plan v6 is clean: 51 to import, 0 to add, 0 to change, 0 to destroy,
