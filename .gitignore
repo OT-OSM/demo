@@ -1,31 +1,12 @@
-# Root .gitignore for the ldc-terraform repo.
-# terraform/*/vms.auto.tfvars IS committed on purpose. It contains
-# no secrets, only VM config: names, CPU, RAM, disk, tags, bridge,
-# datastore. The Proxmox API token is never in this repo, it lives
-# only in GitHub Secrets, see GITHUB.md. Ashwathama holds the live
-# 59 entries, Hercules and Hanuman hold empty placeholders until
-# their VM lists are fetched, see README.md.
-
-# Python virtual environment, recreate it, see README.md.
+# Never commit state, secrets, or generated working files.
 .venv/
-
-# Terraform working files and state, generated, never commit.
 .terraform/
 *.tfstate
 *.tfstate.backup
-
-# Generated fetch output, regenerate with fetch.py, see README.md.
 out/
-
-# Zipped packs, the unzipped folder is the repo content.
 *.zip
-
-# Python cache.
 __pycache__/
-
-# Local env files, never commit secrets.
 .env
-
-# Generated tfvars at the repo root, except the Terraform pack files.
+# tfvars files are not committed, except the site file below.
 *.auto.tfvars
-!terraform/*/vms.auto.tfvars
+!terraform/ashwathama/vms.auto.tfvars
