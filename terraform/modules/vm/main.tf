@@ -37,9 +37,22 @@ resource "proxmox_virtual_environment_vm" "this" {
   description   = var.description
   hotplug       = var.hotplug
   scsi_hardware = var.scsi_hardware
-  on_boot       = var.on_boot
-  started       = var.started
-  bios          = var.bios
+  # v13, 2026-12-04: on_boot and started come from the live
+  # fetch per resource, for templates exactly as for VMs.
+  # v12 forced on_boot false and started false for every
+  # template, and the v12 plan showed on_boot true -> false
+  # for templates 101, 125 and 127, whose live /config has
+  # onboot set. The other 4 templates have no onboot key, so
+  # parse_onboot gives False, which matches live. A template
+  # with on_boot true does not start: template = true means
+  # Proxmox never starts it, and live started is false for
+  # all 7 templates, their status is stopped. Do NOT force
+  # on_boot or started false for templates again, it disagrees
+  # with live and shows as a change on every plan.
+  on_boot  = var.on_boot
+  started  = var.started
+  bios     = var.bios
+  template = var.template
 
   cpu {
     cores      = var.cpu_cores
