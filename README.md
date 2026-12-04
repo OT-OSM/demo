@@ -1,3 +1,63 @@
+## v13.1, 2026-12-04, readable tfvars format, fetch.py 3.10
+
+The tfvars file is now readable: disks, network_devices and tags
+are one item per line, one field per line inside each disk/NIC
+object, closing bracket on its own line, instead of one long
+single line. Values are identical, only whitespace changes,
+verified value-identical, 59 entries, 55 VMs plus 4 templates.
+terraform fmt keeps the multi-line lists and only aligns the
+equals signs, fmt -check passes, validate Success. fetch.py 3.10
+generates this format directly, so the next fetch does not
+overwrite it with single-line lists again. Run terraform fmt
+after a fetch, as before. Live total is 59, templates 103, 106,
+108 are not in the live listing 2026-12-04, plan 59 to import,
+2 to change, 0 to destroy, memory only for VM 139 and VM 168.
+
+## v13, 2026-12-04, fix the v12 template plan, fetch.py 3.9
+
+The v12 local plan was 59 to import, 0 to add, 5 to change,
+0 to destroy, not the expected 62 to import, 2 to change.
+The 3 extra changes were templates 101, 125 and 127, all
+on_boot true -> false. Live Proxmox has onboot set on those
+3 templates, the other 4 have no onboot key, so False. The
+v12 module forced on_boot false and started false for every
+template, that was the bug. v13 removes the force: the module
+now uses the live on_boot and started values per template,
+same as for VMs. fetch.py already captured both per template,
+no fetch logic changed in 3.9. A template with on_boot true
+does not start, template = true stops Proxmox starting it,
+and live started is false for all 7 templates.
+The 59 import count is also explained in IMPORT-62.md: the
+import blocks in terraform/main.tf cover all 7 templates,
+verified by reading main.tf in v13, so the 3 templates must
+already have been in local state on the laptop. Check with
+terraform state list before planning. Expected plan after
+the fix: 62 to import, 0 to add, 2 to change (memory only,
+VM 139 and VM 168), 0 to destroy, or 59 to import, 2 to
+change if those 3 templates are already in state. Do NOT
+apply v12. Read IMPORT-62.md first.
+
+## v12, 2026-12-04, import 62, 55 VMs + 7 templates, fetch.py 3.8, RAM override
+
+Templates are now imported, 101, 103, 106, 108, 125, 127, 157,
+as templates, never as regular VMs. fetch.py 3.8 writes them
+into a separate templates map in the tfvars files, and the
+module forces template = true, started = false, on_boot = false
+for that map. RAM override for VM 139 (2048 MB) and VM 168
+(4096 MB), original white values from the screenshots
+2026-12-04, live config holds the pending orange values.
+State is LOCAL for now, his decision 2026-12-04, back up
+terraform.tfstate after apply, it lives on the runner VM.
+Expected plan: 62 to import, 0 to add, 2 to change (memory
+only, VM 139 and VM 168), 0 to destroy. No
+terraform/vms.auto.tfvars is shipped in this zip, see
+IMPORT-62.md. Read IMPORT-62.md first. It has the
+from-the-beginning commands for the laptop, the expected 62
+to import, 2 to change plan, and the grep counts to check:
+cpu_type 62, scsi1 4, bios ovmf 1, backup false at least 1,
+memory_ignore true 1, memory_ignore false 61, template = true
+7 in the v2 file.
+
 ## v11, 2026-12-04, import 55 VMs, fetch.py 3.7, VM 100 memory ignore
 
 Do NOT apply v10. Its plan was 55 to import, 1 to change: VM 100
