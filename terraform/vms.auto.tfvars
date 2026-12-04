@@ -770,7 +770,7 @@ vms = {
     cpu_numa               = false
     cpu_hotplugged         = 0
     nic_queues             = null
-    memory_mb              = 4096
+    memory_mb              = 2048
     memory_ignore          = false
     disks                  = [{ interface = "scsi0", datastore_id = "local", size_gb = 200, file_format = "qcow2", iothread = true, backup = null, replicate = null }]
     bios                   = null
@@ -1442,7 +1442,7 @@ vms = {
     cpu_numa               = false
     cpu_hotplugged         = 0
     nic_queues             = null
-    memory_mb              = 2048
+    memory_mb              = 4096
     memory_ignore          = false
     disks                  = [{ interface = "scsi0", datastore_id = "local", size_gb = 30, file_format = "qcow2", iothread = true, backup = null, replicate = null }]
     bios                   = null
