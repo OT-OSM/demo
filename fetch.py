@@ -5,6 +5,95 @@ Usage, on Vishal's laptop, where the token lives:
   export PVE_TOKEN_ASHWATHAMA='vishal@pam!vishal_read_only=<secret>'
   python3 fetch.py --host ashwathama.opstree.net --node op-srv-01 --out out/ashwathama_vms_config.csv --tfvars vms.auto.tfvars --tfvars-v1 vms-v1.auto.tfvars --inventory-out out/ashwathama_vms_inventory.csv
 
+This is version 3.7, 2026-12-04, based on version 3.6.
+New in version 3.7, v11, fixing the v10 plan (55 to import, 1 to change):
+- Do NOT apply v10. The v10 plan wanted, on VM 100 only, a
+  + memory block, dedicated 512, floating 0, keep_hugepages
+  false, shared 0. Backup and agent are fixed, bios and disks
+  match, no other diffs. The 403 lines at the end of the plan
+  are expected VM.Monitor warnings, ignore them.
+- Live config for VM 100, curl 2026-12-04, /nodes/op-srv-01/
+  qemu/100/config, grep memory, balloon, agent, bios, machine:
+  only "agent": "1" and "memory": "512", plus an smbios1 uuid.
+  No balloon key, no bios key, no machine key. CSV row for
+  VM 100: RAM MB 512, Agent Enabled True, BIOS blank, Machine
+  blank. tfvars for VM 100: memory_mb 512. The value 512 is
+  correct in live, in the CSV and in tfvars. The provider
+  import did not populate the memory block in state for this
+  VM, so Terraform wants to add a block that is already live.
+  It is a provider import gap, not a real RAM change.
+- fetch.py now writes memory_ignore per VM into the v1plus
+  tfvars and the config CSV. It is true only for VM 100,
+  false for every other VM, never guessed, never copied.
+  The module declares the memory block only when
+  memory_ignore is false. For VM 100 the block is omitted,
+  so Terraform leaves live RAM 512 untouched. For the other
+  54 VMs the block is declared exactly as before.
+- To change VM 100 RAM later, remove the flag first, or the
+  change will not be applied. That is written in IMPORT-55.md.
+This is version 3.6, 2026-12-04, based on version 3.5.
+New in version 3.6, v10, fixing the v9 plan (55 to import, 2 to change):
+- Do NOT apply v9. The v9 plan wanted, on VM 100, disk scsi1
+  backup false -> true, and a + memory block, dedicated 512.
+  On VM 118 it wanted a + agent block, enabled true.
+  No other diffs. Bios and disk sizes now matched.
+- fetch.py now writes disk backup per disk into the v1plus
+  tfvars disks list. backup=0 in the disk option string is
+  false, backup=1 is true, a missing backup key is null,
+  never guessed. VM 100 scsi1 live is backup=0, see the
+  Proxmox screenshot 2026-12-04, scsi0 has no backup key,
+  so it stays null and the provider default applies.
+- fetch.py now writes agent_enabled per VM into the v1plus
+  tfvars. /config key "agent": 1 or enabled=1 is true,
+  0 or enabled=0 is false, missing is null, never forced
+  true. VM 118 live agent is off or absent, so its tfvars
+  agent_enabled is false or null and the module omits the
+  agent block. A normal VM with agent 1 keeps agent true.
+- The v1plus schema changes in v10: disks entries gain a
+  backup field, and agent_enabled is added per VM. A v9
+  v1plus tfvars does NOT fit the v10 module, regenerate it.
+- Memory capture is NOT changed in v10. VM 100 memory_mb
+  is already 512, matching the Proxmox screenshot, so the
+  + memory block in the v9 plan is not explained by the
+  tfvars values alone. If it persists in the v10 plan, paste
+  the full VM 100 block and the qm config 100 memory,
+  balloon and agent lines, see IMPORT-55.md.
+This is version 3.5, 2026-12-04, based on version 3.4.
+New in version 3.5, v9, fixing the v8 plan (55 to import, 4 to change):
+- Do NOT apply v8. The v8 module declared only one disk, scsi0,
+  so the v8 plan wanted to delete every second disk: VM 100 scsi1
+  700 GB, VM 118 scsi1 50 GB and scsi2 50 GB, VM 146 scsi1 50 GB,
+  VM 160 scsi1 50 GB. The v9 module declares every data disk.
+- fetch.py now writes ALL data disks per VM into the v1plus
+  tfvars, as a disks list, not just the primary disk. The
+  PRIMARY_DISK override still decides which disk is primary
+  for the legacy v1 file, but the v1plus file and the v2 file
+  now carry every data disk, so Terraform no longer proposes
+  a disk removal.
+- bios is now captured per VM from /config key "bios", e.g.
+  VM 118 live "ovmf", VM 100 live "seabios". Missing means
+  null, never a guessed seabios. The v8 plan showed VM 118
+  bios ovmf -> seabios because bios was never captured.
+- The v1plus schema changes in v9: the single disk fields
+  disk_gb, datastore_id, file_format, replicate and iothread
+  are replaced by the disks list, and bios is added. The v1
+  file is unchanged, first disk and first NIC only, and is
+  not used by terraform/. Do not mix a v8 v1plus tfvars with
+  the v9 module, regenerate it with fetch.py 3.5 on the laptop.
+This is version 3.4, 2026-12-04, based on version 3.3.
+New in version 3.4:
+- PRIMARY_DISK override for multi-disk VMs, confirmed by Vishal
+  2026-12-03: VM 100 main disk 30 GB on scsi0, other disk 700 GB
+  is backup, all VM backups land there; VM 118, VM 146 and VM 160
+  have the OS on scsi0. When a multi-disk VM is in PRIMARY_DISK,
+  scsi0 is used as the primary disk in tfvars, the second disk
+  is NOT in Terraform, all disks are still recorded in the disks
+  CSV, and the run summary warns to check the plan for a disk
+  removal before apply. A multi-disk VM not in PRIMARY_DISK is
+  still excluded as ambiguous, never silently chosen.
+- Disk sizes, datastores and formats are never hardcoded here.
+  They come from the live Proxmox fetch on the laptop that runs
+  the plan. The override only chooses the interface, scsi0.
 This is version 3.3, 2026-12-03, based on version 3.2.
 New in version 3.3, v5, final 3 VMs from the v4 plan:
 - cpu affinity per VM, from Proxmox /config key "affinity",
@@ -100,6 +189,46 @@ DISK_KEYS = re.compile(r"^(scsi|sata|virtio|ide)\d+$")
 NIC_KEYS = re.compile(r"^net\d+$")
 SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)([KMGT])$")
 UNIT_BYTES = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
+
+# Primary disk override, confirmed by Vishal 2026-12-03.
+# VM 100: main disk 30 GB, other disk 700 GB is backup, all VM
+# backups land there. VM 118, VM 146, VM 160: OS is on scsi0.
+# Only the interface is fixed here. Size, datastore and format
+# come from the live fetch, never from a hardcoded value.
+PRIMARY_DISK = {"100": "scsi0", "118": "scsi0", "146": "scsi0", "160": "scsi0"}
+
+# Memory ignore, VM 100 only, confirmed by live evidence 2026-12-04.
+# v10 plan: 55 to import, 1 to change, only VM 100, only a
+# + memory block, dedicated 512. Live /config for VM 100 has
+# only "memory": "512" and "agent": "1", no balloon key, no bios
+# key, no machine key. CSV and tfvars both say RAM 512. The value
+# is correct, the provider import did not populate the memory
+# block in state for this VM. The module omits the memory block
+# only for a VM in this set, so live RAM stays 512 untouched.
+# Every other VM keeps memory managed as before. To change VM 100
+# RAM later, remove VM 100 from this set first.
+MEMORY_IGNORE_VM_IDS = {100}
+
+
+def resolve_primary_disk(data_disks, vmid):
+    """Return (primary_disk, is_override) for a VM's data disks.
+
+    One data disk: that disk, not an override.
+    Several data disks and VM ID in PRIMARY_DISK: the disk on the
+    named interface, an override. Several data disks and no entry
+    in PRIMARY_DISK: None, the VM stays ambiguous and excluded.
+    """
+    if not data_disks:
+        return None, False
+    if len(data_disks) == 1:
+        return data_disks[0], False
+    interface = PRIMARY_DISK.get(str(vmid))
+    if not interface:
+        return None, False
+    for disk in data_disks:
+        if disk["interface"] == interface:
+            return disk, True
+    return None, False
 
 
 def redact(text, token):
@@ -235,6 +364,12 @@ def parse_nic_device(key, raw):
 
 
 def parse_agent(raw):
+    # Proxmox /config key "agent". Forms seen in the wild: "1",
+    # "0", "enabled=1", "enabled=0", "1,fstrim_cloned_disks=1".
+    # Missing key means null, never forced true: the v9 plan
+    # showed a + agent block on VM 118 because the module
+    # always set agent enabled true, while live 118 has no
+    # agent. A null here means the module omits the block.
     if raw is None or raw == "":
         return None
     text = str(raw).strip()
@@ -242,6 +377,12 @@ def parse_agent(raw):
         return True
     if text in ("0", "false", "False"):
         return False
+    for token in text.split(","):
+        token = token.strip()
+        if token in ("1", "enabled=1", "enabled=true", "enabled=True"):
+            return True
+        if token in ("0", "enabled=0", "enabled=false", "enabled=False"):
+            return False
     _, options = parse_options(text)
     return parse_bool_option(options, "enabled")
 
@@ -295,6 +436,20 @@ def parse_numa(value):
     if value in (1, "1", True, "true"):
         return True
     return False
+
+
+def parse_bios(value):
+    # Proxmox /config key "bios", e.g. "seabios" or "ovmf".
+    # Missing or empty means null, never a guessed seabios:
+    # the v8 plan showed VM 118 live ovmf -> seabios because
+    # bios was never captured and the provider defaulted to
+    # seabios. A null bios in tfvars means the module omits
+    # it and the provider default applies, which is visible
+    # in the plan, not hidden by a guessed default.
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text if text else None
 
 
 def parse_hotplugged(cfg):
@@ -410,6 +565,7 @@ def hcl_vm_entry(vm):
     lines.append("    cpu_hotplugged = " + hcl_value(vm.get("cpu_hotplugged")))
     lines.append("    nic_queues = " + hcl_value(vm.get("nic_queues")))
     lines.append("    memory_mb = " + hcl_value(vm["memory_mb"]))
+    lines.append("    memory_ignore = " + hcl_value(vm.get("memory_ignore", False)))
     lines.append("    template = " + hcl_value(vm["template"]))
     disks = []
     for d in vm["disks"]:
@@ -421,6 +577,7 @@ def hcl_vm_entry(vm):
         parts.append("size_gb = " + hcl_value(d["size_gb"]))
         parts.append("file_format = " + hcl_value(d["file_format"]))
         parts.append("iothread = " + hcl_value(d["iothread"]))
+        parts.append("backup = " + hcl_value(d.get("backup")))
         parts.append("replicate = " + hcl_value(d.get("replicate")))
         disks.append("{" + ", ".join(parts) + "}")
     lines.append("    disks = [" + ", ".join(disks) + "]")
@@ -454,7 +611,7 @@ def main(argv=None):
     parser.add_argument("--tfvars-v1", default=None,
                         help="Also write a v1 schema tfvars file for the terraform/ pack, e.g. vms-v1.auto.tfvars. Uses first data disk and first NIC only.")
     parser.add_argument("--tfvars-v1plus", default=None,
-                        help="Also write a v1-plus schema tfvars file, e.g. vms-v1plus.auto.tfvars. v1 fields plus per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, file_format, replicate, iothread, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade. This is the file the terraform/ pack uses.")
+                        help="Also write a v1-plus schema tfvars file, e.g. vms-v1plus.auto.tfvars. v1 fields plus per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, and a disks list with every data disk (interface, datastore_id, size_gb, file_format, iothread, backup, replicate), plus agent_enabled. v11 schema: memory_ignore is added, true only for VM 100. v10 schema: the single disk_gb, datastore_id, file_format, replicate and iothread fields are replaced by the disks list. This is the file the terraform/ pack uses.")
     parser.add_argument("--inventory-out", default="out/ashwathama_vms_inventory.csv",
                         help="Reconciliation inventory: one row per listed VM, with VM ID, name, status and template flag.")
     parser.add_argument("--summary-out", default="out/fetch_summary.json")
@@ -486,6 +643,8 @@ def main(argv=None):
         "failed": [],
         "excluded": [],
         "templates": [],
+        "primary_disk_overrides": [],
+        "warnings": [],
         "partial": False,
         "outputs": {},
     }
@@ -547,6 +706,7 @@ def main(argv=None):
                     "Volume": device["volume"] or "", "Size GB": device["size_gb"] if device["size_gb"] is not None else "",
                     "Size Raw": device["size_raw"] or "", "File Format": device["file_format"] or "",
                     "Iothread": device["iothread"] if device["iothread"] is not None else "",
+                    "Backup": device["backup"] if device["backup"] is not None else "",
                     "Discard": device["discard"] or "", "Cache": device["cache"] or "",
                 })
         nics = []
@@ -565,12 +725,27 @@ def main(argv=None):
 
         data_disks = [d for d in disks if d["kind"] == "data"]
         ambiguous = len(data_disks) > 1
+        primary_disk, primary_override = resolve_primary_disk(data_disks, vmid)
+        if primary_override:
+            summary["primary_disk_overrides"].append(vmid)
+            summary["warnings"].append(
+                f"multi-disk VM {vmid} included with primary {primary_disk['interface']}, "
+                "all data disks are in the tfvars disks list, check the plan shows no disk removal before apply"
+            )
+        # For tfvars, ALL data disks are managed. v8 kept only
+        # the primary disk, so the v8 plan wanted to delete the
+        # second disks of VM 100, 118, 146 and 160. The primary
+        # disk override still decides the primary for the legacy
+        # v1 file, which keeps first disk only, but the v2 and
+        # v1plus files carry every data disk.
+        tfvars_disks = data_disks
         cpu = parse_int_or_none(cfg.get("cores", listing.get("cpus")))
         sockets = parse_int_or_none(cfg.get("sockets"))
         mem_mb = parse_int_or_none(cfg.get("memory"))
+        memory_ignore = vmid in MEMORY_IGNORE_VM_IDS
         ostype = str(cfg.get("ostype", "") or "") or None
         machine = str(cfg.get("machine", "") or "") or None
-        bios = str(cfg.get("bios", "") or "") or None
+        bios = parse_bios(cfg.get("bios"))
         boot_order = parse_boot_order(cfg.get("boot"))
         agent_enabled = parse_agent(cfg.get("agent"))
         tags = [t for t in re.split(r"[;,]", str(listing.get("tags", "") or "")) if t.strip()]
@@ -589,7 +764,7 @@ def main(argv=None):
         cdrom_device = cdrom_devices[0] if cdrom_devices else None
         cdrom_file_id = cdrom_device["file_id"] if cdrom_device else None
         cdrom_interface = cdrom_device["interface"] if cdrom_device else None
-        first_data_disk = data_disks[0] if data_disks else None
+        first_data_disk = primary_disk if primary_disk is not None else None
         first_nic = nics[0] if nics else None
         disk_file_format = first_data_disk["file_format"] if first_data_disk else None
         disk_replicate = first_data_disk["replicate"] if first_data_disk else None
@@ -605,9 +780,17 @@ def main(argv=None):
             "Sockets": sockets if sockets is not None else "",
             "RAM MB": mem_mb if mem_mb is not None else "",
             "RAM GB": round(mem_mb / 1024, 2) if mem_mb is not None else "",
+            "Memory Ignore": memory_ignore,
             "Data Disks": len(data_disks),
             "Primary Disk Ambiguous": ambiguous,
+            "Primary Disk": primary_disk["interface"] if primary_disk else "",
+            "Primary Disk Override": primary_override,
             "Disk Interfaces": ";".join(d["interface"] for d in disks),
+            "Disks": ";".join(
+                f"{d['interface']}:{int(d['size_gb']) if float(d['size_gb']).is_integer() else d['size_gb']}G"
+                if d["size_gb"] is not None else d["interface"]
+                for d in data_disks
+            ),
             "Disk Kinds": ";".join(d["kind"] for d in disks),
             "NIC Interfaces": ";".join(n["interface"] for n in nics),
             "OS Type": ostype or "",
@@ -662,8 +845,11 @@ def main(argv=None):
         if template:
             summary["excluded"].append({"vmid": vmid, "reason": "template, excluded from tfvars"})
             continue
-        if ambiguous:
+        if ambiguous and not primary_override:
             summary["excluded"].append({"vmid": vmid, "reason": "multiple data disks, primary disk ambiguous, see disks CSV, not silently chosen"})
+            continue
+        if primary_override and not primary_disk:
+            summary["excluded"].append({"vmid": vmid, "reason": "primary disk override interface not found in live config, see disks CSV"})
             continue
         if not data_disks:
             summary["excluded"].append({"vmid": vmid, "reason": "no data disk found, see disks CSV"})
@@ -671,7 +857,8 @@ def main(argv=None):
 
         tfvars_vms[str(vmid)] = {
             "name": name, "node": args.node, "cpu": cpu, "sockets": sockets,
-            "memory_mb": mem_mb, "template": False, "disks": data_disks,
+            "memory_mb": mem_mb, "memory_ignore": memory_ignore,
+            "template": False, "disks": tfvars_disks,
             "nics": nics, "ostype": ostype, "machine": machine, "bios": bios,
             "boot_order": boot_order, "agent_enabled": agent_enabled, "tags": tags,
             "cpu_type": cpu_type, "scsi_hardware": scsi_hardware,
@@ -782,11 +969,26 @@ def main(argv=None):
             v1p_lines.append("    cpu_hotplugged = " + hcl_value(vm.get("cpu_hotplugged")))
             v1p_lines.append("    nic_queues = " + hcl_value(vm.get("nic_queues")))
             v1p_lines.append("    memory_mb = " + hcl_value(vm["memory_mb"]))
-            v1p_lines.append("    disk_gb = " + hcl_value(size))
-            v1p_lines.append("    datastore_id = " + hcl_value(data_disk["datastore"] if data_disk else None))
-            v1p_lines.append("    file_format = " + hcl_value(data_disk["file_format"] if data_disk else None))
-            v1p_lines.append("    replicate = " + hcl_value(data_disk["replicate"] if data_disk else None))
-            v1p_lines.append("    iothread = " + hcl_value(data_disk["iothread"] if data_disk else None))
+            v1p_lines.append("    memory_ignore = " + hcl_value(vm.get("memory_ignore", False)))
+            disk_parts = []
+            for d in vm["disks"]:
+                if d["kind"] != "data":
+                    continue
+                dsize = d["size_gb"]
+                if dsize is not None and float(dsize).is_integer():
+                    dsize = int(dsize)
+                disk_parts.append(
+                    "{interface = " + hcl_str(d["interface"])
+                    + ", datastore_id = " + hcl_value(d["datastore"])
+                    + ", size_gb = " + hcl_value(dsize)
+                    + ", file_format = " + hcl_value(d["file_format"])
+                    + ", iothread = " + hcl_value(d["iothread"])
+                    + ", backup = " + hcl_value(d.get("backup"))
+                    + ", replicate = " + hcl_value(d.get("replicate")) + "}"
+                )
+            v1p_lines.append("    disks = [" + ", ".join(disk_parts) + "]")
+            v1p_lines.append("    bios = " + hcl_value(vm.get("bios")))
+            v1p_lines.append("    agent_enabled = " + hcl_value(vm.get("agent_enabled")))
             v1p_lines.append("    bridge = " + hcl_value(nic["bridge"] if nic else None))
             v1p_lines.append("    firewall = " + hcl_value(nic["firewall"] if nic else None))
             v1p_lines.append("    cdrom_file_id = " + hcl_value(vm.get("cdrom_file_id")))
@@ -797,9 +999,18 @@ def main(argv=None):
             v1p_lines.append("  }")
         v1p_lines.append("}")
         write_text_atomic(out_tfvars_v1plus, "\n".join(v1p_lines) + "\n")
+    summary["memory_ignore"] = sorted(int(k) for k, v in tfvars_vms.items() if v.get("memory_ignore"))
     write_text_atomic(out_summary, json.dumps(summary, indent=2) + "\n")
 
     print(f"Requested: {summary['requested']}, fetched: {summary['fetched']}, failed: {len(summary['failed'])}, excluded: {len(summary['excluded'])}, templates: {len(summary['templates'])}")
+    memory_ignore_ids = summary["memory_ignore"]
+    if memory_ignore_ids:
+        print(f"Memory ignore (provider import gap, memory block omitted in Terraform, live RAM unchanged): {memory_ignore_ids}")
+    if summary["primary_disk_overrides"]:
+        print(f"Primary disk overrides: {summary['primary_disk_overrides']}")
+    if summary["warnings"]:
+        for warning in summary["warnings"]:
+            print(f"Warning: {warning}", file=sys.stderr)
     if summary["failed"]:
         for item in summary["failed"]:
             print(f"Failed VM {item['vmid']}: {item['step']} status={item['status']} reason={item['reason']}", file=sys.stderr)
@@ -815,7 +1026,7 @@ def main(argv=None):
     if out_tfvars_v1:
         print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1} (v1 schema, first disk and first NIC only)")
     if out_tfvars_v1plus:
-        print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1plus} (v1-plus schema, per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, file_format, replicate, iothread, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade)")
+        print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1plus} (v1-plus schema v11, per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, agent_enabled, and a disks list with every data disk, each with backup)")
     return 0
 
 
