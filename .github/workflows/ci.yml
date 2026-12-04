@@ -39,4 +39,10 @@ jobs:
         run: terraform validate -no-color
 
       - name: Terraform plan, Ashwathama 55 VMs (no apply)
-        run: terraform plan -no-color
+        run: terraform plan -no-color | tee /tmp/plan.txt
+
+      - name: Show plan summary
+        run: |
+          echo "## Ashwathama plan" >> $GITHUB_STEP_SUMMARY
+          grep -E "^Plan:" /tmp/plan.txt >> $GITHUB_STEP_SUMMARY
+          grep -E "^Plan:" /tmp/plan.txt
