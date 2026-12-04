@@ -84,29 +84,34 @@ variable "memory_mb" {
   type = number
 }
 
-variable "disk_gb" {
-  type = number
-}
-
-variable "datastore_id" {
-  description = "Datastore from live config, e.g. local. No default, every entry in tfvars sets it."
-  type        = string
-}
-
-variable "file_format" {
-  description = "Disk file format from live /config, e.g. qcow2 or raw, per VM. Null means unknown, omit it."
-  type        = string
-  default     = null
-}
-
-variable "iothread" {
-  description = "Disk iothread from live /config, per VM. Null means unknown, omit it."
+variable "memory_ignore" {
+  description = "Omit the memory block in Terraform, VM 100 only, from fetch.py 3.7. v11: the v10 plan showed, on VM 100 only, a + memory block, dedicated 512, even though live /config has only memory 512 and agent 1, no balloon key, no bios key, no machine key. The provider import did not populate the memory block in state for this VM. True means the dynamic memory block is omitted and live RAM 512 stays untouched. False or null means the block is declared exactly as before, dedicated = memory_mb, so RAM drift is still visible in plan. fetch.py writes true only for VM 100, false for every other VM. To change VM 100 RAM later, remove VM 100 from MEMORY_IGNORE_VM_IDS in fetch.py first. Do NOT set this true for any other VM."
   type        = bool
+  default     = false
+}
+
+variable "disks" {
+  description = "Every data disk from live /config, one entry per disk, from fetch.py 3.6. Backup is per disk: backup=0 is false, backup=1 is true, missing is null, never guessed. VM 100 scsi1 live is backup false, scsi0 has no backup key. Single-disk VMs have one entry. VM 100 has scsi0 30 GB and scsi1 700 GB, VM 118 has scsi0, scsi1 and scsi2, VM 146 and 160 have scsi0 and scsi1. v8 kept only scsi0, so its plan wanted to delete the other disks. Never omit a live disk here."
+  type = list(object({
+    interface    = string
+    datastore_id = optional(string)
+    size_gb      = optional(number)
+    file_format  = optional(string)
+    iothread     = optional(bool)
+    backup       = optional(bool)
+    replicate    = optional(bool)
+  }))
+  default = []
+}
+
+variable "bios" {
+  description = "Proxmox bios from live /config, e.g. seabios or ovmf, per VM, from fetch.py 3.5. VM 118 live is ovmf. Null means no bios key in config, omit it, never guess seabios."
+  type        = string
   default     = null
 }
 
-variable "replicate" {
-  description = "Disk replicate from live /config, per VM. Null means unknown, omit it."
+variable "agent_enabled" {
+  description = "QEMU agent from live /config key agent, per VM, from fetch.py 3.6. 1 or enabled=1 is true, 0 or enabled=0 is false, missing is null. Null or false means the module omits the agent block entirely. True means the block is declared with enabled true, timeout 15m, trim false, type virtio. The v9 module always set agent enabled true, and its plan showed a + agent block on VM 118, whose live agent is off or absent."
   type        = bool
   default     = null
 }
