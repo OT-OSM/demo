@@ -1,3 +1,9 @@
+variable "template" {
+  description = "True when this entry is a Proxmox template, from the templates map, not a running VM. The module then sets template = true. on_boot and started come from the live fetch per template, same as for VMs: v12 forced both false for templates, and the v12 plan showed on_boot true -> false for templates 101, 125 and 127, whose live onboot is set. A template with on_boot true does not start, template = true stops Proxmox starting it, and live started is false for all 7 templates. False means a regular VM. fetch.py writes templates into the separate templates map, never into the vms map, so a template is never managed as a regular VM."
+  type        = bool
+  default     = false
+}
+
 variable "vm_id" {
   type = number
 }
