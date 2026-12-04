@@ -1,3 +1,33 @@
+## v14, 2026-12-04, 3-site pack, S3 state, fetch.py 3.11
+
+- terraform/ split into one folder per site: ashwathama,
+  hercules, hanuman, each with main.tf, variables.tf,
+  backend.tf and vms.auto.tfvars, sharing the unchanged
+  modules/vm/. Old terraform/main.tf, terraform/variables.tf
+  and terraform/vms.auto.tfvars removed, no duplicate
+  Ashwathama config. Ashwathama tfvars is byte-identical to
+  v13, sha256 40b79b3edfd32a998a741cc324bc57f271c2496ab5c95a4c4fb3fbf5ac2250c8.
+- State is S3: bucket opstree-ldc-terraform-state, ap-south-1,
+  versioning on, encryption on, block public access on, three
+  state files, one per site, native S3 locking with
+  use_lockfile = true, no DynamoDB. See S3-STATE.md.
+- Hercules and Hanuman NOT YET FETCHED, empty placeholder
+  tfvars, vms = {} and templates = {}. No Ashwathama VMs
+  copied into them, no node names guessed.
+- fetch.py 3.11: --site flag, per-site host, node, token env
+  var and output paths. Hercules and Hanuman require --node.
+- github-workflow/ci.yml: matrix over the three sites, site
+  input on manual run, per-site plan summary, per-environment
+  secrets. Update ci.yml in the repo with this copy, do NOT
+  add a second workflow file.
+- Tests: Ran 54 tests, OK, 4 new v14 --site tests, import
+  block test now covers all three site folders.
+- Validation, this machine, 2026-12-04: terraform fmt -check
+  exit 0, terraform init -backend=false succeeded, terraform
+  validate Success for all three site folders. Plan NOT run,
+  no live Proxmox access from this machine, no S3 bucket
+  check. No push, no apply.
+
 # CHANGES.md: clean rebuild 2026-12-03, from the old packs
 
 ## v13.1, 2026-12-04, readable tfvars format, fetch.py 3.10
