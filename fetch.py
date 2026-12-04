@@ -5,6 +5,98 @@ Usage, on Vishal's laptop, where the token lives:
   export PVE_TOKEN_ASHWATHAMA='vishal@pam!vishal_read_only=<secret>'
   python3 fetch.py --host ashwathama.opstree.net --node op-srv-01 --out out/ashwathama_vms_config.csv --tfvars vms.auto.tfvars --tfvars-v1 vms-v1.auto.tfvars --inventory-out out/ashwathama_vms_inventory.csv
 
+This is version 3.10, 2026-12-04, based on version 3.9.
+New in version 3.10, readable tfvars format:
+- disks, network_devices and tags are written one item per line,
+  one field per line inside each disk/NIC object, closing bracket
+  on its own line, instead of one long single line. Vishal asked
+  for this 2026-12-04, the single-line disks and tags were hard
+  to read. Values are identical, only whitespace changes. Field
+  keys use a single space, the same style fetch.py already uses
+  for every other field, and terraform fmt aligns them, verified
+  2026-12-04: fmt keeps the multi-line disks and tags and only
+  aligns the equals signs. Empty tags stay
+  tags = [] on one line. The uploaded v13 tfvars was reformatted
+  the same way and verified value-identical, 59 entries, 55 VMs
+  plus 4 templates, before this change was made to fetch.py, so
+  the next fetch generates the readable format directly and does
+  not overwrite the pretty file with single-line lists again.
+- Note the live fetch 2026-12-04 requested only 59 VMs, templates
+  101, 125, 127, 157 only. Templates 103, 106, 108 are not in the
+  live Proxmox listing that day, so 59 is the correct total for
+  that day, plan 59 to import, 2 to change. See IMPORT-62.md.
+
+This is version 3.9, 2026-12-04, based on version 3.8.
+New in version 3.9, v13, fixing the v12 template plan:
+- The v12 local plan was 59 to import, 0 to add, 5 to change,
+  0 to destroy, not the expected 62 to import, 2 to change.
+  The 3 extra changes were templates 101, 125 and 127, all
+  on_boot true -> false. Live Proxmox has onboot set on those
+  3 templates, the other 4 templates have no onboot key, so
+  False. The v12 module forced on_boot false and started
+  false for every template, which disagreed with live for
+  those 3. That force was the bug, not the fetch: fetch.py
+  already captures on_boot per template from /config with
+  parse_onboot, and started per template from /status/current
+  with parse_started, exactly as for VMs, and writes both
+  into the templates map. No fetch logic changed in 3.9,
+  only this note. The module now uses the live on_boot and
+  started values for templates, same as for VMs. A template
+  with on_boot true does not start: template = true means
+  Proxmox never starts it, and live started is false for all
+  7 templates, their status is stopped. Only template = true
+  is forced for the templates map now.
+- The 59 import count in the v12 plan is also explained in
+  IMPORT-62.md: the import blocks in terraform/main.tf cover
+  all 7 templates, for_each over var.templates, verified by
+  reading main.tf in v13. 62 total resources, 59 import and
+  5 change with 2 overlap (VM 139 and VM 168 are imported
+  and changed) means 3 resources were in change but not in
+  import, which only happens when they are already in local
+  state on the laptop. Check with terraform state list in
+  terraform/ before planning, see IMPORT-62.md.
+
+This is version 3.8, 2026-12-04, based on version 3.7.
+New in version 3.8, v12, importing the 7 templates and the RAM override:
+- Templates are no longer excluded. The 7 templates proven by
+  the live fetch 2026-12-03, 101, 103, 106, 108, 125, 127, 157,
+  are fetched the same way as VMs, from /config and
+  /status/current, per template, no guessed values, and written
+  into a separate "templates" map in the tfvars files, never
+  into the "vms" map. A template in the vms map would make
+  Terraform try to start it as a regular VM. The module
+  sets template = true for entries in the templates map and
+  uses the live on_boot and started values per template, see
+  v13: v12 forced on_boot false and started false for all
+  templates, and the v12 plan showed on_boot true -> false
+  for templates 101, 125 and 127, whose live onboot is set.
+  The v1plus file now
+  carries both maps, vms = {...} and templates = {...}, so
+  one cp copies both into terraform/. The v1 legacy file
+  stays VMs only. The summary prints templates_in_tfvars.
+- RAM override, VM 139 and VM 168, from Vishal screenshots
+  2026-12-04. VM 139: original white 2 GB, pending orange
+  4 GB. VM 168: original white 4 GB, pending orange 2 GB.
+  Live /config already holds the pending values, 139 is 4096
+  and 168 is 2048, because the change was made in Proxmox
+  but the VMs were not restarted. RAM_OVERRIDE maps 139 to
+  2048 and 168 to 4096, the original white values, and fetch
+  writes the override into tfvars, not the live config value.
+  The config CSV keeps both: RAM MB is the tfvars value,
+  RAM MB Live is the live config value, RAM Override is true
+  only for those two VMs. The summary records ram_overrides
+  with live and tfvars values. This is a manual override,
+  not a live capture: if the VMs are restarted, the pending
+  values apply, and the override must be removed from
+  fetch.py first, or Terraform will set RAM back to the
+  original values on the next apply. See IMPORT-62.md.
+- The v1plus schema changes in v12: the file now has a
+  templates map after the vms map, and the RAM override is
+  applied to VM 139 and VM 168. A v11 v1plus tfvars does
+  NOT fit the v12 module for templates, it has no templates
+  map, regenerate it. A v11 file still validates for the 55
+  VMs, because templates defaults to an empty map, but the
+  7 templates would not be imported.
 This is version 3.7, 2026-12-04, based on version 3.6.
 New in version 3.7, v11, fixing the v10 plan (55 to import, 1 to change):
 - Do NOT apply v10. The v10 plan wanted, on VM 100 only, a
@@ -208,6 +300,22 @@ PRIMARY_DISK = {"100": "scsi0", "118": "scsi0", "146": "scsi0", "160": "scsi0"}
 # Every other VM keeps memory managed as before. To change VM 100
 # RAM later, remove VM 100 from this set first.
 MEMORY_IGNORE_VM_IDS = {100}
+
+# RAM override, VM 139 and VM 168 only, confirmed by Vishal
+# screenshots 2026-12-04. VM 139: original white 2 GB, pending
+# orange 4 GB. VM 168: original white 4 GB, pending orange 2 GB.
+# Live /config already holds the pending values, 139 is 4096
+# and 168 is 2048, because the change was made in Proxmox but
+# the VMs were not restarted. The override writes the original
+# white values into tfvars, 139 is 2048 and 168 is 4096, so
+# Terraform manages the original RAM, not the pending value.
+# Every other VM keeps the live config value, never copied
+# from these two. If the VMs are restarted, the pending values
+# apply, and this override must be removed first, or the next
+# apply will set RAM back to the original values. The live
+# value is kept in the CSV as RAM MB Live and in the summary
+# as ram_overrides, so the override is visible, not hidden.
+RAM_OVERRIDE = {139: 2048, 168: 4096}
 
 
 def resolve_primary_disk(data_disks, vmid):
@@ -545,6 +653,77 @@ def hcl_value(value):
     return hcl_str(str(value))
 
 
+def hcl_disk_lines(disks, indent="    "):
+    """One data disk per block, one field per line, readable format.
+
+    Version 3.10, 2026-12-04: disks were one long single line, which
+    Vishal asked to expand. Field keys use a single space, the
+    same style fetch.py already uses for every other field.
+    Run terraform fmt to align them, it keeps the multi-line
+    disks and tags and only aligns the equals signs.
+    """
+    data = [d for d in disks if d["kind"] == "data"]
+    if not data:
+        return [indent + "disks = []"]
+    lines = [indent + "disks = ["]
+    for i, d in enumerate(data):
+        dsize = d["size_gb"]
+        if dsize is not None and float(dsize).is_integer():
+            dsize = int(dsize)
+        fields = [
+            ("interface", hcl_str(d["interface"])),
+            ("datastore_id", hcl_value(d["datastore"])),
+            ("size_gb", hcl_value(dsize)),
+            ("file_format", hcl_value(d["file_format"])),
+            ("iothread", hcl_value(d["iothread"])),
+            ("backup", hcl_value(d.get("backup"))),
+            ("replicate", hcl_value(d.get("replicate"))),
+        ]
+        lines.append(indent + "  {")
+        for key, val in fields:
+            lines.append(indent + "    " + key + " = " + val)
+        lines.append(indent + "  }" + ("," if i < len(data) - 1 else ""))
+    lines.append(indent + "]")
+    return lines
+
+
+def hcl_nic_lines(nics, indent="    "):
+    """One NIC per block, one field per line, same readable format."""
+    if not nics:
+        return [indent + "network_devices = []"]
+    lines = [indent + "network_devices = ["]
+    for i, n in enumerate(nics):
+        fields = [
+            ("interface", hcl_str(n["interface"])),
+            ("bridge", hcl_value(n["bridge"])),
+            ("model", hcl_value(n["model"])),
+            ("mac_address", hcl_value(n["mac_address"])),
+            ("firewall", hcl_value(n["firewall"])),
+        ]
+        lines.append(indent + "  {")
+        for key, val in fields:
+            lines.append(indent + "    " + key + " = " + val)
+        lines.append(indent + "  }" + ("," if i < len(nics) - 1 else ""))
+    lines.append(indent + "]")
+    return lines
+
+
+def hcl_tags_lines(tags, indent="    "):
+    """One tag per line, closing bracket on its own line.
+
+    Version 3.10, 2026-12-04: tags were one long single line, which
+    Vishal asked to expand. Empty tags stay on one line, tags = [].
+    """
+    if not tags:
+        return [indent + "tags = []"]
+    lines = [indent + "tags = ["]
+    for i, tag in enumerate(tags):
+        lines.append(indent + "  " + hcl_str(tag) + ("," if i < len(tags) - 1 else ""))
+    lines.append(indent + "]")
+    return lines
+
+
+
 def hcl_vm_entry(vm):
     lines = []
     lines.append("    name = " + hcl_str(vm["name"]))
@@ -567,36 +746,56 @@ def hcl_vm_entry(vm):
     lines.append("    memory_mb = " + hcl_value(vm["memory_mb"]))
     lines.append("    memory_ignore = " + hcl_value(vm.get("memory_ignore", False)))
     lines.append("    template = " + hcl_value(vm["template"]))
-    disks = []
-    for d in vm["disks"]:
-        if d["kind"] != "data":
-            continue
-        parts = []
-        parts.append("interface = " + hcl_str(d["interface"]))
-        parts.append("datastore_id = " + hcl_value(d["datastore"]))
-        parts.append("size_gb = " + hcl_value(d["size_gb"]))
-        parts.append("file_format = " + hcl_value(d["file_format"]))
-        parts.append("iothread = " + hcl_value(d["iothread"]))
-        parts.append("backup = " + hcl_value(d.get("backup")))
-        parts.append("replicate = " + hcl_value(d.get("replicate")))
-        disks.append("{" + ", ".join(parts) + "}")
-    lines.append("    disks = [" + ", ".join(disks) + "]")
-    nics = []
-    for n in vm["nics"]:
-        parts = []
-        parts.append("interface = " + hcl_str(n["interface"]))
-        parts.append("bridge = " + hcl_value(n["bridge"]))
-        parts.append("model = " + hcl_value(n["model"]))
-        parts.append("mac_address = " + hcl_value(n["mac_address"]))
-        parts.append("firewall = " + hcl_value(n["firewall"]))
-        nics.append("{" + ", ".join(parts) + "}")
-    lines.append("    network_devices = [" + ", ".join(nics) + "]")
+    lines.extend(hcl_disk_lines(vm["disks"]))
+    lines.extend(hcl_nic_lines(vm["nics"]))
     lines.append("    ostype = " + hcl_value(vm["ostype"]))
     lines.append("    machine = " + hcl_value(vm["machine"]))
     lines.append("    bios = " + hcl_value(vm["bios"]))
     lines.append("    boot_order = " + hcl_value(vm["boot_order"]))
     lines.append("    agent_enabled = " + hcl_value(vm["agent_enabled"]))
-    lines.append("    tags = " + hcl_value(vm["tags"]))
+    lines.extend(hcl_tags_lines(vm["tags"]))
+    return lines
+
+
+def hcl_v1plus_entry(vm):
+    """One entry for the v1plus tfvars file, vms and templates alike.
+
+    Same field set as the root vms and templates variables in
+    terraform/variables.tf, so the file fits the module. It has
+    no template field, no sockets, no network_devices and no
+    boot_order: the module call forces template true for the
+    templates map, and the other three are not in the root
+    variable type. The v2 default tfvars (hcl_vm_entry) carries
+    those extra fields and is not the file terraform/ uses.
+    """
+    lines = []
+    lines.append("    name = " + hcl_str(vm["name"]))
+    lines.append("    node = " + hcl_str(vm["node"]))
+    lines.append("    description = " + hcl_value(vm.get("description")))
+    lines.append("    hotplug = " + hcl_value(vm.get("hotplug")))
+    lines.append("    cpu = " + hcl_value(vm["cpu"]))
+    lines.append("    cpu_affinity = " + hcl_value(vm.get("cpu_affinity")))
+    lines.append("    initialization_upgrade = " + hcl_value(vm.get("initialization_upgrade")))
+    lines.append("    cpu_type = " + hcl_value(vm.get("cpu_type")))
+    lines.append("    scsi_hardware = " + hcl_value(vm.get("scsi_hardware")))
+    lines.append("    on_boot = " + hcl_value(vm.get("on_boot")))
+    lines.append("    started = " + hcl_value(vm.get("started")))
+    lines.append("    cpu_numa = " + hcl_value(vm.get("cpu_numa")))
+    lines.append("    cpu_hotplugged = " + hcl_value(vm.get("cpu_hotplugged")))
+    lines.append("    nic_queues = " + hcl_value(vm.get("nic_queues")))
+    lines.append("    memory_mb = " + hcl_value(vm["memory_mb"]))
+    lines.append("    memory_ignore = " + hcl_value(vm.get("memory_ignore", False)))
+    lines.extend(hcl_disk_lines(vm["disks"]))
+    lines.append("    bios = " + hcl_value(vm.get("bios")))
+    lines.append("    agent_enabled = " + hcl_value(vm.get("agent_enabled")))
+    nic = vm["nics"][0] if vm["nics"] else None
+    lines.append("    bridge = " + hcl_value(nic["bridge"] if nic else None))
+    lines.append("    firewall = " + hcl_value(nic["firewall"] if nic else None))
+    lines.append("    cdrom_file_id = " + hcl_value(vm.get("cdrom_file_id")))
+    lines.append("    cdrom_interface = " + hcl_value(vm.get("cdrom_interface")))
+    lines.append("    ostype = " + hcl_value(vm["ostype"]))
+    lines.append("    machine = " + hcl_value(vm["machine"]))
+    lines.extend(hcl_tags_lines(vm["tags"]))
     return lines
 
 
@@ -611,7 +810,7 @@ def main(argv=None):
     parser.add_argument("--tfvars-v1", default=None,
                         help="Also write a v1 schema tfvars file for the terraform/ pack, e.g. vms-v1.auto.tfvars. Uses first data disk and first NIC only.")
     parser.add_argument("--tfvars-v1plus", default=None,
-                        help="Also write a v1-plus schema tfvars file, e.g. vms-v1plus.auto.tfvars. v1 fields plus per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, and a disks list with every data disk (interface, datastore_id, size_gb, file_format, iothread, backup, replicate), plus agent_enabled. v11 schema: memory_ignore is added, true only for VM 100. v10 schema: the single disk_gb, datastore_id, file_format, replicate and iothread fields are replaced by the disks list. This is the file the terraform/ pack uses.")
+                        help="Also write a v1-plus schema tfvars file, e.g. vms-v1plus.auto.tfvars. v1 fields plus per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, and a disks list with every data disk (interface, datastore_id, size_gb, file_format, iothread, backup, replicate), plus agent_enabled. v13 schema: same two maps as v12, on_boot and started for templates now come from the live fetch, see v13. v12 schema: the file now carries two maps, vms = {...} and templates = {...}, with the same field set. v11 schema: memory_ignore is added, true only for VM 100. v10 schema: the single disk_gb, datastore_id, file_format, replicate and iothread fields are replaced by the disks list. This is the file the terraform/ pack uses.")
     parser.add_argument("--inventory-out", default="out/ashwathama_vms_inventory.csv",
                         help="Reconciliation inventory: one row per listed VM, with VM ID, name, status and template flag.")
     parser.add_argument("--summary-out", default="out/fetch_summary.json")
@@ -643,6 +842,8 @@ def main(argv=None):
         "failed": [],
         "excluded": [],
         "templates": [],
+        "templates_in_tfvars": [],
+        "ram_overrides": {},
         "primary_disk_overrides": [],
         "warnings": [],
         "partial": False,
@@ -664,6 +865,7 @@ def main(argv=None):
     nic_rows = []
     inventory_rows = []
     tfvars_vms = {}
+    tfvars_templates = {}
 
     for listing in sorted(listings, key=lambda x: x.get("vmid", 0)):
         vmid = listing.get("vmid")
@@ -741,7 +943,20 @@ def main(argv=None):
         tfvars_disks = data_disks
         cpu = parse_int_or_none(cfg.get("cores", listing.get("cpus")))
         sockets = parse_int_or_none(cfg.get("sockets"))
-        mem_mb = parse_int_or_none(cfg.get("memory"))
+        live_mem_mb = parse_int_or_none(cfg.get("memory"))
+        # RAM override, VM 139 and VM 168 only, see RAM_OVERRIDE.
+        # Live /config holds the pending values, 139 is 4096 and
+        # 168 is 2048, because the change was made in Proxmox but
+        # the VMs were not restarted. mem_mb below is the value
+        # written into tfvars, the original white values. The
+        # live value is kept in RAM MB Live and in the summary,
+        # so the override is visible, not hidden.
+        ram_override = vmid in RAM_OVERRIDE
+        if ram_override:
+            mem_mb = RAM_OVERRIDE[vmid]
+            summary["ram_overrides"][vmid] = {"live": live_mem_mb, "tfvars": mem_mb}
+        else:
+            mem_mb = live_mem_mb
         memory_ignore = vmid in MEMORY_IGNORE_VM_IDS
         ostype = str(cfg.get("ostype", "") or "") or None
         machine = str(cfg.get("machine", "") or "") or None
@@ -780,6 +995,8 @@ def main(argv=None):
             "Sockets": sockets if sockets is not None else "",
             "RAM MB": mem_mb if mem_mb is not None else "",
             "RAM GB": round(mem_mb / 1024, 2) if mem_mb is not None else "",
+            "RAM MB Live": live_mem_mb if live_mem_mb is not None else "",
+            "RAM Override": ram_override,
             "Memory Ignore": memory_ignore,
             "Data Disks": len(data_disks),
             "Primary Disk Ambiguous": ambiguous,
@@ -827,6 +1044,8 @@ def main(argv=None):
             "CPU": cpu if cpu is not None else "",
             "Sockets": sockets if sockets is not None else "",
             "RAM MB": mem_mb if mem_mb is not None else "",
+            "RAM MB Live": live_mem_mb if live_mem_mb is not None else "",
+            "RAM Override": ram_override,
             "Data Disks": len(data_disks),
             "NICs": len(nics),
             "CPU Type": cpu_type or "",
@@ -842,9 +1061,19 @@ def main(argv=None):
         })
         summary["fetched"] += 1
 
-        if template:
-            summary["excluded"].append({"vmid": vmid, "reason": "template, excluded from tfvars"})
-            continue
+        # Templates and VMs share the same validation: a data disk
+        # must exist, and a multi-disk VM or template must have a
+        # confirmed primary disk, never a silently chosen one.
+        # Templates go into the templates map, never the vms map.
+        # A template in the vms map would make Terraform try to
+        # start it as a regular VM. The module sets template
+        # true for the templates map and uses the live on_boot
+        # and started values per template, see terraform/main.tf.
+        # v12 forced on_boot false and started false for all
+        # templates, and the v12 plan showed on_boot true -> false
+        # for templates 101, 125 and 127, whose live onboot is
+        # set. A template with on_boot true does not start,
+        # template = true stops Proxmox starting it.
         if ambiguous and not primary_override:
             summary["excluded"].append({"vmid": vmid, "reason": "multiple data disks, primary disk ambiguous, see disks CSV, not silently chosen"})
             continue
@@ -855,10 +1084,10 @@ def main(argv=None):
             summary["excluded"].append({"vmid": vmid, "reason": "no data disk found, see disks CSV"})
             continue
 
-        tfvars_vms[str(vmid)] = {
+        entry = {
             "name": name, "node": args.node, "cpu": cpu, "sockets": sockets,
             "memory_mb": mem_mb, "memory_ignore": memory_ignore,
-            "template": False, "disks": tfvars_disks,
+            "template": bool(template), "disks": tfvars_disks,
             "nics": nics, "ostype": ostype, "machine": machine, "bios": bios,
             "boot_order": boot_order, "agent_enabled": agent_enabled, "tags": tags,
             "cpu_type": cpu_type, "scsi_hardware": scsi_hardware,
@@ -870,6 +1099,11 @@ def main(argv=None):
             "cpu_affinity": cpu_affinity,
             "initialization_upgrade": initialization_upgrade,
         }
+        if template:
+            tfvars_templates[str(vmid)] = entry
+            summary["templates_in_tfvars"].append(vmid)
+        else:
+            tfvars_vms[str(vmid)] = entry
 
     summary["partial"] = bool(summary["failed"]) or summary["fetched"] < summary["requested"]
     summary["outputs"] = {"csv": args.out, "disks_csv": args.disks_out, "nics_csv": args.nics_out, "tfvars": args.tfvars, "tfvars_v1": args.tfvars_v1, "tfvars_v1plus": args.tfvars_v1plus, "inventory_csv": args.inventory_out, "summary": args.summary_out}
@@ -918,6 +1152,16 @@ def main(argv=None):
             tfvars_lines.append(line)
         tfvars_lines.append("  }")
     tfvars_lines.append("}")
+    # Templates are a separate map, never merged into vms.
+    tfvars_lines.append("")
+    tfvars_lines.append("templates = {")
+    for vm_id in sorted(tfvars_templates, key=int):
+        vm = tfvars_templates[vm_id]
+        tfvars_lines.append(f'  {hcl_str(vm_id)} = {{')
+        for line in hcl_vm_entry(vm):
+            tfvars_lines.append(line)
+        tfvars_lines.append("  }")
+    tfvars_lines.append("}")
     write_text_atomic(out_tfvars, "\n".join(tfvars_lines) + "\n")
     if out_tfvars_v1:
         v1_lines = ["vms = {"]
@@ -940,72 +1184,48 @@ def main(argv=None):
             v1_lines.append("    bridge = " + hcl_value(nic["bridge"] if nic else None))
             v1_lines.append("    ostype = " + hcl_value(vm["ostype"]))
             v1_lines.append("    machine = " + hcl_value(vm["machine"]))
-            v1_lines.append("    tags = " + hcl_value(vm["tags"]))
+            v1_lines.extend(hcl_tags_lines(vm["tags"]))
             v1_lines.append("  }")
         v1_lines.append("}")
         write_text_atomic(out_tfvars_v1, "\n".join(v1_lines) + "\n")
     if out_tfvars_v1plus:
+        # v12: one file, two maps. vms = {...} then templates = {...}.
+        # Both use hcl_v1plus_entry, the field set of the root vms
+        # and templates variables in terraform/variables.tf. Copy
+        # this one file to terraform/vms.auto.tfvars, it carries
+        # both maps, no second copy step for templates.
         v1p_lines = ["vms = {"]
         for vm_id in sorted(tfvars_vms, key=int):
             vm = tfvars_vms[vm_id]
-            data_disk = next((d for d in vm["disks"] if d["kind"] == "data"), None)
-            nic = vm["nics"][0] if vm["nics"] else None
-            size = data_disk["size_gb"] if data_disk else None
-            if size is not None and float(size).is_integer():
-                size = int(size)
             v1p_lines.append(f"  {hcl_str(vm_id)} = {{")
-            v1p_lines.append("    name = " + hcl_str(vm["name"]))
-            v1p_lines.append("    node = " + hcl_str(vm["node"]))
-            v1p_lines.append("    description = " + hcl_value(vm.get("description")))
-            v1p_lines.append("    hotplug = " + hcl_value(vm.get("hotplug")))
-            v1p_lines.append("    cpu = " + hcl_value(vm["cpu"]))
-            v1p_lines.append("    cpu_affinity = " + hcl_value(vm.get("cpu_affinity")))
-            v1p_lines.append("    initialization_upgrade = " + hcl_value(vm.get("initialization_upgrade")))
-            v1p_lines.append("    cpu_type = " + hcl_value(vm.get("cpu_type")))
-            v1p_lines.append("    scsi_hardware = " + hcl_value(vm.get("scsi_hardware")))
-            v1p_lines.append("    on_boot = " + hcl_value(vm.get("on_boot")))
-            v1p_lines.append("    started = " + hcl_value(vm.get("started")))
-            v1p_lines.append("    cpu_numa = " + hcl_value(vm.get("cpu_numa")))
-            v1p_lines.append("    cpu_hotplugged = " + hcl_value(vm.get("cpu_hotplugged")))
-            v1p_lines.append("    nic_queues = " + hcl_value(vm.get("nic_queues")))
-            v1p_lines.append("    memory_mb = " + hcl_value(vm["memory_mb"]))
-            v1p_lines.append("    memory_ignore = " + hcl_value(vm.get("memory_ignore", False)))
-            disk_parts = []
-            for d in vm["disks"]:
-                if d["kind"] != "data":
-                    continue
-                dsize = d["size_gb"]
-                if dsize is not None and float(dsize).is_integer():
-                    dsize = int(dsize)
-                disk_parts.append(
-                    "{interface = " + hcl_str(d["interface"])
-                    + ", datastore_id = " + hcl_value(d["datastore"])
-                    + ", size_gb = " + hcl_value(dsize)
-                    + ", file_format = " + hcl_value(d["file_format"])
-                    + ", iothread = " + hcl_value(d["iothread"])
-                    + ", backup = " + hcl_value(d.get("backup"))
-                    + ", replicate = " + hcl_value(d.get("replicate")) + "}"
-                )
-            v1p_lines.append("    disks = [" + ", ".join(disk_parts) + "]")
-            v1p_lines.append("    bios = " + hcl_value(vm.get("bios")))
-            v1p_lines.append("    agent_enabled = " + hcl_value(vm.get("agent_enabled")))
-            v1p_lines.append("    bridge = " + hcl_value(nic["bridge"] if nic else None))
-            v1p_lines.append("    firewall = " + hcl_value(nic["firewall"] if nic else None))
-            v1p_lines.append("    cdrom_file_id = " + hcl_value(vm.get("cdrom_file_id")))
-            v1p_lines.append("    cdrom_interface = " + hcl_value(vm.get("cdrom_interface")))
-            v1p_lines.append("    ostype = " + hcl_value(vm["ostype"]))
-            v1p_lines.append("    machine = " + hcl_value(vm["machine"]))
-            v1p_lines.append("    tags = " + hcl_value(vm["tags"]))
+            for line in hcl_v1plus_entry(vm):
+                v1p_lines.append(line)
+            v1p_lines.append("  }")
+        v1p_lines.append("}")
+        v1p_lines.append("")
+        v1p_lines.append("templates = {")
+        for vm_id in sorted(tfvars_templates, key=int):
+            vm = tfvars_templates[vm_id]
+            v1p_lines.append(f"  {hcl_str(vm_id)} = {{")
+            for line in hcl_v1plus_entry(vm):
+                v1p_lines.append(line)
             v1p_lines.append("  }")
         v1p_lines.append("}")
         write_text_atomic(out_tfvars_v1plus, "\n".join(v1p_lines) + "\n")
     summary["memory_ignore"] = sorted(int(k) for k, v in tfvars_vms.items() if v.get("memory_ignore"))
+    summary["templates_in_tfvars"] = sorted(int(k) for k in tfvars_templates)
     write_text_atomic(out_summary, json.dumps(summary, indent=2) + "\n")
 
-    print(f"Requested: {summary['requested']}, fetched: {summary['fetched']}, failed: {len(summary['failed'])}, excluded: {len(summary['excluded'])}, templates: {len(summary['templates'])}")
+    print(f"Requested: {summary['requested']}, fetched: {summary['fetched']}, failed: {len(summary['failed'])}, excluded: {len(summary['excluded'])}, templates: {len(summary['templates'])}, templates in tfvars: {len(summary['templates_in_tfvars'])}")
     memory_ignore_ids = summary["memory_ignore"]
     if memory_ignore_ids:
         print(f"Memory ignore (provider import gap, memory block omitted in Terraform, live RAM unchanged): {memory_ignore_ids}")
+    if summary["ram_overrides"]:
+        for vmid in sorted(summary["ram_overrides"]):
+            override = summary["ram_overrides"][vmid]
+            print(f"RAM override VM {vmid}: live {override['live']} MB, tfvars {override['tfvars']} MB (original white value, pending orange value not applied until restart)")
+    if summary["templates_in_tfvars"]:
+        print(f"Templates in tfvars: {summary['templates_in_tfvars']}")
     if summary["primary_disk_overrides"]:
         print(f"Primary disk overrides: {summary['primary_disk_overrides']}")
     if summary["warnings"]:
@@ -1022,11 +1242,11 @@ def main(argv=None):
         return 1
     print(f"Wrote {len(rows)} VMs to {out_csv}")
     print(f"Wrote {len(inventory_rows)} VMs to {out_inventory}")
-    print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars}")
+    print(f"Wrote {len(tfvars_vms)} VMs and {len(tfvars_templates)} templates to {out_tfvars}")
     if out_tfvars_v1:
-        print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1} (v1 schema, first disk and first NIC only)")
+        print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1} (v1 schema, first disk and first NIC only, templates not included)")
     if out_tfvars_v1plus:
-        print(f"Wrote {len(tfvars_vms)} VMs to {out_tfvars_v1plus} (v1-plus schema v11, per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, agent_enabled, and a disks list with every data disk, each with backup)")
+        print(f"Wrote {len(tfvars_vms)} VMs and {len(tfvars_templates)} templates to {out_tfvars_v1plus} (v1-plus schema v13, per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, agent_enabled, and a disks list with every data disk, each with backup; templates are a separate map after the vms map)")
     return 0
 
 
