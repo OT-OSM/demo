@@ -1,43 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the sheet CSV from fetch.py output, offline, no Proxmox call.
+"""Build the sheet CSV from fetch.py output, offline, no Proxmox call.
 
-Usage, on Vishal's laptop, after running fetch.py:
+Usage, after running fetch.py:
   python3 sheet.py --in out/ashwathama_vms_config.csv --disks out/ashwathama_vms_disks.csv --out out/ashwathama_vms_sheet.csv
-
-Or with a fixed reference date, for a reproducible test:
-  python3 sheet.py --in out/ashwathama_vms_config.csv --date 2026-12-03 --out out/ashwathama_vms_sheet.csv
-
-Output columns are the 28 sheet columns in sheet order, as in the
-v4 report script:
-  S. N, VM ID, VM Name, Tool, Team, IP Address, CPU,
-  CPU Last Week %, CPU Avg Utilized %, CPU Current Week %,
-  RAM GB, RAM Last Week %, RAM Avg Utilized %, RAM Current Week %,
-  RAM Utilized GB, HDD GB, Storage %, Storage Last Week %,
-  Storage Average Last Week %, Storage Current Week %,
-  Storage Utilized GB, VM Costing, O.S., Backup Status,
-  Owner, Date Created, Duration, Remarks
-
-What is filled, and what is blank, and why:
-- Filled from fetch.py: VM ID, VM Name, CPU, RAM GB, HDD GB from the
-  disks CSV (sum of data disks), Tool and Team from the VM name,
-  IP Address, O.S., Owner and Date Created from tags, Duration in
-  days from Date Created to the run date, Remarks is "template"
-  when the fetch row says Template is true.
-- Blank on purpose: CPU and RAM weekly columns, RAM Utilized GB,
-  all Storage columns, VM Costing, Backup Status. fetch.py does
-  not collect RRD weekly averages, live memory use, inside-OS
-  storage, costing, or backup jobs. Those columns stay blank
-  rather than being filled with a guessed or zero value. Storage
-  stays blank when the Proxmox disk value is 0, same rule as v3.
-  Fill weekly columns from the RRD report script, costing from
-  the Cost Sheet, and Backup Status from the VE backup jobs,
-  or leave them blank.
-- Tool and Team are the raw name tokens, for example team bpp,
-  tool bpip for p-as-ap-bpp-bpip-8-3. They are not mapped to
-  display names here, the sheet already carries the readable
-  name in VM Name, and a mapping would be a guess.
-- Duration uses the run date, or --date when given. It is the
-  number of days from Date Created to that date.
+Output is the 28 sheet columns in sheet order. Weekly CPU/RAM, storage use,
+costing and Backup Status stay blank: fetch.py does not collect them, and
+a guessed value is worse than a blank one.
 """
 import argparse
 import csv
