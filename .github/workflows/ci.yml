@@ -7,7 +7,7 @@ on:
     paths:
       - "**.tf"
       - "**.tfvars"
-      - ".github/workflows/terraform-plan.yml"
+      - ".github/workflows/ci.yml"
 
 jobs:
   plan:
