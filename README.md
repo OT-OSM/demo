@@ -1,3 +1,92 @@
+## v14, 2026-12-04, 3-site pack, S3 state, fetch.py 3.11
+
+Three separate Proxmox clusters, not dev, staging and prod:
+Ashwathama 192.168.10.211, Hercules 192.168.10.212, Hanuman
+192.168.10.213. Plain Terraform, no Terragrunt.
+
+What changed from v13:
+
+- terraform/ is now one folder per site: terraform/ashwathama/,
+  terraform/hercules/, terraform/hanuman/, each with main.tf,
+  variables.tf, backend.tf and vms.auto.tfvars, sharing the
+  unchanged terraform/modules/vm/. The old single
+  terraform/main.tf, terraform/variables.tf and
+  terraform/vms.auto.tfvars are gone, there is no duplicate
+  Ashwathama config anywhere. terraform fmt, init and validate
+  now run per site folder, see below.
+- Ashwathama is unchanged in content: the same pretty v13
+  tfvars, 59 entries, 55 VMs plus 4 templates, sha256
+  40b79b3edfd32a998a741cc324bc57f271c2496ab5c95a4c4fb3fbf5ac2250c8,
+  same module, same RAM override for VM 139 and VM 168, same
+  memory_ignore for VM 100 only. Expected plan is still 59 to
+  import, 2 to change (memory only), 0 to destroy.
+- Hercules and Hanuman are NOT YET FETCHED. Their
+  vms.auto.tfvars files are empty placeholders, vms = {} and
+  templates = {}, clearly marked, with the fetch command in
+  the file header. Do NOT copy Ashwathama VMs into them. Their
+  folders validate and plan zero resources until fetched.
+- State is S3 now, his decision 2026-12-04. One bucket,
+  opstree-ldc-terraform-state, region ap-south-1, versioning
+  on, encryption on, block public access on. Three state files:
+  ashwathama/terraform.tfstate, hercules/terraform.tfstate,
+  hanuman/terraform.tfstate. No DynamoDB lock table, native S3
+  locking, use_lockfile = true, Terraform 1.16.1. The bucket
+  must exist before the first plain terraform init, or init
+  fails. For a local fmt and validate check only, use
+  terraform init -backend=false, which does not touch S3.
+  See S3-STATE.md for the bucket commands and the
+  init -migrate-state steps for the Ashwathama local state.
+- fetch.py 3.11 adds --site ashwathama | hercules | hanuman.
+  It picks host, node, token env var and output paths per
+  site instead of hardcoding Ashwathama only. Hercules and
+  Hanuman need --node, their node names are unknown and are
+  never guessed, fetch.py exits with an error without it.
+  No --site means ashwathama, so old commands keep working.
+- The plan workflow in github-workflow/ci.yml is now a
+  matrix over the three sites, with a workflow_dispatch
+  site input (all, ashwathama, hercules, hanuman) and a
+  per-site plan summary step. Secrets are per GitHub
+  environment, Ashwathama, Hercules and Hanuman each hold
+  their own PROXMOX_ENDPOINT and PROXMOX_API_TOKEN.
+- Tests: Ran 54 tests, OK, 4 new v14 --site tests, plus the
+  import-block test now checks all three site folders and
+  asserts the old terraform/main.tf is gone.
+
+How to run the Terraform plan, per site, on the laptop:
+
+```
+cd terraform/ashwathama
+export TF_VAR_proxmox_endpoint='https://192.168.10.211:8006/api2/json'
+export TF_VAR_proxmox_api_token='vishal@pam!vishal_read_only=<fresh secret>'
+terraform init
+terraform fmt -check -recursive
+terraform validate
+terraform plan -no-color
+```
+
+No -var-file flag, vms.auto.tfvars auto-loads. Expected
+Ashwathama plan: 59 to import, 0 to add, 2 to change,
+0 to destroy. Hercules and Hanuman plan 0 everywhere
+until fetched. Do NOT apply.
+
+How to fetch Hercules or Hanuman, after the node name is
+discovered in the Proxmox UI for that cluster:
+
+```
+export PVE_TOKEN_HERCULES='vishal@pam!token=<secret>'
+python3 fetch.py --site hercules --node <node name> --tfvars-v1plus hercules-v1plus.auto.tfvars
+cp hercules-v1plus.auto.tfvars terraform/hercules/vms.auto.tfvars
+cd terraform/hercules
+terraform fmt
+terraform init
+terraform validate
+terraform plan -no-color
+```
+
+Same for Hanuman with PVE_TOKEN_HANUMAN and --site hanuman.
+Never paste a token in chat, use a fresh read-only token,
+role PVEAuditor, Privilege Separation Yes.
+
 ## v13.1, 2026-12-04, readable tfvars format, fetch.py 3.10
 
 The tfvars file is now readable: disks, network_devices and tags
