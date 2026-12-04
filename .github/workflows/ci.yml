@@ -1,12 +1,12 @@
-name: Terraform Plan, Ashwathama 55 VMs
+name: Terraform Plan, Ashwathama 59
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
     paths:
-      - "**.tf"
-      - "**.tfvars"
+      - "terraform/ashwathama/**"
+      - "terraform/modules/**"
       - ".github/workflows/ci.yml"
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
       TF_VAR_proxmox_api_token: ${{ secrets.PROXMOX_API_TOKEN }}
     defaults:
       run:
-        working-directory: terraform
+        working-directory: terraform/ashwathama
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -50,11 +50,11 @@ jobs:
       - name: Terraform validate
         run: terraform validate -no-color
 
-      - name: Terraform plan, Ashwathama 55 VMs (no apply)
-        run: terraform plan -no-color | tee /tmp/plan.txt
+      - name: Terraform plan, Ashwathama (no apply)
+        run: terraform plan -no-color | tee /tmp/plan-ashwathama.txt
 
       - name: Show plan summary
         run: |
           echo "## Ashwathama plan" >> $GITHUB_STEP_SUMMARY
-          grep -E "^Plan:" /tmp/plan.txt >> $GITHUB_STEP_SUMMARY
-          grep -E "^Plan:" /tmp/plan.txt
+          grep -E "^Plan:" /tmp/plan-ashwathama.txt >> $GITHUB_STEP_SUMMARY
+          grep -E "^Plan:" /tmp/plan-ashwathama.txt
