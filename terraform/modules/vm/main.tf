@@ -1,4 +1,12 @@
 # Clean rebuild v6, 2026-12-03. Per-VM values only, no module defaults.
+# v9, 2026-12-04: all data disks, and bios per VM. Do NOT apply v8.
+# v8 declared only one disk, scsi0, so its plan wanted to delete
+# every second disk: VM 100 scsi1 700 GB, VM 118 scsi1 50 GB and
+# scsi2 50 GB, VM 146 scsi1 50 GB, VM 160 scsi1 50 GB. v9 uses a
+# dynamic disk block over var.disks, one block per live data disk.
+# v8 also never captured bios, so its plan showed VM 118 bios
+# ovmf -> seabios. v9 sets bios from fetch.py 3.5, null means
+# omit it, never a guessed seabios.
 # v6, final 1 VM from the v5 plan: 149 initialization.
 # v5: 131 cpu affinity "0,1", 149 description "Managed by
 # Terraform." and initialization upgrade false, 151 cdrom
@@ -9,7 +17,7 @@
 # ubuntu24 cdrom for ALL VMs. The v2 plan showed 18 VMs differing
 # from those guesses, so v2 defaults are removed here. Every field
 # below comes from var.*, which comes from the v1-plus tfvars file,
-# which comes from a live fetch.py v3.1 run. Null means unknown,
+# which comes from a live fetch.py 3.5 run. Null means unknown,
 # the argument is omitted and the provider default applies, and
 # that is visible in plan, not hidden by a guessed default.
 terraform {
@@ -31,6 +39,7 @@ resource "proxmox_virtual_environment_vm" "this" {
   scsi_hardware = var.scsi_hardware
   on_boot       = var.on_boot
   started       = var.started
+  bios          = var.bios
 
   cpu {
     cores      = var.cpu_cores
@@ -40,17 +49,51 @@ resource "proxmox_virtual_environment_vm" "this" {
     affinity   = var.cpu_affinity
   }
 
-  memory {
-    dedicated = var.memory_mb
+  # Memory is a dynamic block, not a static one, on purpose.
+  # v11, 2026-12-04: the v10 plan showed, on VM 100 only, a
+  # + memory block, dedicated 512, floating 0, keep_hugepages
+  # false, shared 0, even though live /config for VM 100 has
+  # only "memory": "512" and "agent": "1", no balloon key, no
+  # bios key, no machine key, and CSV and tfvars both say RAM
+  # 512. The provider import did not populate the memory block
+  # in state for this VM, so a declared block looks like a new
+  # block to Terraform. It is a provider import gap, not a real
+  # RAM change. When memory_ignore is true, which fetch.py 3.7
+  # writes only for VM 100, the block is omitted and live RAM
+  # 512 stays untouched. For the other 54 VMs the block is
+  # declared exactly as before, dedicated = memory_mb, so RAM
+  # drift is still visible in plan. To change VM 100 RAM later,
+  # remove VM 100 from MEMORY_IGNORE_VM_IDS in fetch.py first,
+  # regenerate tfvars, and re-check the plan. A lifecycle
+  # ignore_changes on memory cannot be conditional per VM in
+  # Terraform, the block arguments must be literal, so the
+  # dynamic block is used instead. Do NOT add a blanket
+  # ignore_changes = [memory] here, it would hide real RAM
+  # drift for all 55 VMs.
+  dynamic "memory" {
+    for_each = var.memory_ignore == true ? [] : [1]
+    content {
+      dedicated = var.memory_mb
+    }
   }
 
-  disk {
-    datastore_id = var.datastore_id
-    interface    = "scsi0"
-    size         = var.disk_gb
-    file_format  = var.file_format
-    iothread     = var.iothread
-    replicate    = var.replicate
+  # One disk block per live data disk. Single-disk VMs get one
+  # block, VM 100 gets scsi0 30 GB and scsi1 700 GB, VM 118 gets
+  # scsi0, scsi1 and scsi2, VM 146 and 160 get scsi0 and scsi1.
+  # The values come from fetch.py 3.5, per disk, per VM. No
+  # lifecycle ignore_changes on disk: ignoring it would hide a
+  # real disk drift, and it would hide a disk deletion again.
+  dynamic "disk" {
+    for_each = var.disks
+    content {
+      datastore_id = disk.value.datastore_id
+      interface    = disk.value.interface
+      size         = disk.value.size_gb
+      file_format  = disk.value.file_format
+      iothread     = disk.value.iothread
+      backup       = disk.value.backup
+      replicate    = disk.value.replicate
+    }
   }
 
   network_device {
@@ -95,8 +138,21 @@ resource "proxmox_virtual_environment_vm" "this" {
     ignore_changes = [initialization]
   }
 
-  agent {
-    enabled = true
+  # Agent only when live agent is enabled. The v9 module always
+  # set agent enabled true, and its plan showed a + agent block
+  # on VM 118, whose live agent is off or absent. When
+  # agent_enabled is true, the block is exactly as before:
+  # enabled true, timeout 15m, trim false, type virtio, which
+  # matched the 51 VM clean plan. When it is null or false,
+  # the block is omitted entirely, it is not set to false.
+  dynamic "agent" {
+    for_each = var.agent_enabled == true ? [1] : []
+    content {
+      enabled = true
+      timeout = "15m"
+      trim    = false
+      type    = "virtio"
+    }
   }
 
   operating_system {
