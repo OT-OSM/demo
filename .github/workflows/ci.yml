@@ -21,10 +21,22 @@ jobs:
         working-directory: terraform
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Check Terraform
+        id: tfcheck
+        run: |
+          if command -v terraform >/dev/null 2>&1 && terraform version -json 2>/dev/null | grep -q '"1.16.1"'; then
+            echo "installed=true" >> $GITHUB_OUTPUT
+            echo "Terraform 1.16.1 already installed, skipping download"
+          else
+            echo "installed=false" >> $GITHUB_OUTPUT
+            echo "Terraform missing or wrong version, will install"
+          fi
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        if: steps.tfcheck.outputs.installed != 'true'
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.16.1
           terraform_wrapper: false
