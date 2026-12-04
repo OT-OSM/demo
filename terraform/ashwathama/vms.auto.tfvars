@@ -611,62 +611,6 @@ vms = {
       "ubuntu-24"
     ]
   }
-  "118" = {
-    name                   = "proxmox-test"
-    node                   = "op-srv-01"
-    description            = null
-    hotplug                = null
-    cpu                    = 4
-    cpu_affinity           = null
-    initialization_upgrade = null
-    cpu_type               = "host"
-    scsi_hardware          = "virtio-scsi-single"
-    on_boot                = false
-    started                = false
-    cpu_numa               = false
-    cpu_hotplugged         = 0
-    nic_queues             = null
-    memory_mb              = 8192
-    memory_ignore          = false
-    disks = [
-      {
-        interface    = "scsi0"
-        datastore_id = "local"
-        size_gb      = 100
-        file_format  = "qcow2"
-        iothread     = true
-        backup       = null
-        replicate    = null
-      },
-      {
-        interface    = "scsi1"
-        datastore_id = "local"
-        size_gb      = 50
-        file_format  = "qcow2"
-        iothread     = true
-        backup       = null
-        replicate    = null
-      },
-      {
-        interface    = "scsi2"
-        datastore_id = "local"
-        size_gb      = 50
-        file_format  = "qcow2"
-        iothread     = true
-        backup       = null
-        replicate    = null
-      }
-    ]
-    bios            = "ovmf"
-    agent_enabled   = null
-    bridge          = "vmbr0"
-    firewall        = true
-    cdrom_file_id   = "local:iso/Proxmox-VE-8.4.iso"
-    cdrom_interface = "ide2"
-    ostype          = "l26"
-    machine         = "q35"
-    tags            = []
-  }
   "119" = {
     name                   = "d-as-ap-coe-docs-10-84"
     node                   = "op-srv-01"
@@ -1996,7 +1940,7 @@ vms = {
     node                   = "op-srv-01"
     description            = null
     hotplug                = null
-    cpu                    = 2
+    cpu                    = 1
     cpu_affinity           = null
     initialization_upgrade = null
     cpu_type               = "host"
