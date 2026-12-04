@@ -192,8 +192,8 @@ def compare_entry(live, wanted, is_template):
             diffs.append(f"{field}: live={lv!r} tfvars={wv!r}")
         elif lv != wv:
             diffs.append(f"{field}: live={lv!r} tfvars={wv!r}")
-    live_tags = sorted(live.get("tags") or [])
-    want_tags = sorted(wanted.get("tags") or [])
+    live_tags = sorted((str(t) for t in live.get("tags") or []))
+    want_tags = sorted((str(t) for t in wanted.get("tags") or []))
     if live_tags != want_tags:
         diffs.append(f"tags: live={live_tags} tfvars={want_tags}")
     live_disks = _norm_disks(live)
