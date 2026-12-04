@@ -5,6 +5,29 @@ Usage, on Vishal's laptop, where the token lives:
   export PVE_TOKEN_ASHWATHAMA='vishal@pam!vishal_read_only=<secret>'
   python3 fetch.py --host ashwathama.opstree.net --node op-srv-01 --out out/ashwathama_vms_config.csv --tfvars vms.auto.tfvars --tfvars-v1 vms-v1.auto.tfvars --inventory-out out/ashwathama_vms_inventory.csv
 
+This is version 3.11, 2026-12-04, based on version 3.10.
+New in version 3.11, v14, 3-site pack, plain Terraform, S3 state:
+- --site ashwathama | hercules | hanuman. One flag picks the site
+  instead of hardcoding Ashwathama only. Ashwathama is the default
+  when --site is omitted, so every existing command keeps working.
+  Each site has its own host IP, node and token env var, see SITES.
+  Ashwathama: 192.168.10.211, node op-srv-01, token env
+  PVE_TOKEN_ASHWATHAMA. Hercules: 192.168.10.212, node UNKNOWN,
+  token env PVE_TOKEN_HERCULES. Hanuman: 192.168.10.213, node
+  UNKNOWN, token env PVE_TOKEN_HANUMAN. The node names for
+  Hercules and Hanuman have not been discovered yet, they are
+  NOT guessed here: --site hercules or --site hanuman without
+  --node exits with an error and tells you to pass --node with
+  the discovered node name. --host and --node always override
+  the site defaults when given explicitly. Output paths also
+  default per site, out/<site>_vms_config.csv and so on, so a
+  Hercules fetch never overwrites the Ashwathama files.
+  Example, after the Hercules node is discovered:
+    export PVE_TOKEN_HERCULES='vishal@pam!token=<secret>'
+    python3 fetch.py --site hercules --node <node name> --tfvars-v1plus hercules-v1plus.auto.tfvars
+  Then copy hercules-v1plus.auto.tfvars to
+  terraform/hercules/vms.auto.tfvars and run terraform fmt.
+
 This is version 3.10, 2026-12-04, based on version 3.9.
 New in version 3.10, readable tfvars format:
 - disks, network_devices and tags are written one item per line,
@@ -317,6 +340,22 @@ MEMORY_IGNORE_VM_IDS = {100}
 # as ram_overrides, so the override is visible, not hidden.
 RAM_OVERRIDE = {139: 2048, 168: 4096}
 
+
+
+# Sites, v14, 2026-12-04. Three separate Proxmox clusters, not
+# dev/staging/prod. Host IPs are known, node names for Hercules
+# and Hanuman are NOT known yet and are not guessed: None here
+# means --site hercules or --site hanuman must be given --node.
+# Token env vars are per site, so a token for one site is never
+# sent to another site by mistake.
+SITES = {
+    "ashwathama": {"host": "ashwathama.opstree.net", "node": "op-srv-01",
+                   "ip": "192.168.10.211", "token_env": "PVE_TOKEN_ASHWATHAMA"},
+    "hercules": {"host": "192.168.10.212", "node": None,
+                 "ip": "192.168.10.212", "token_env": "PVE_TOKEN_HERCULES"},
+    "hanuman": {"host": "192.168.10.213", "node": None,
+                "ip": "192.168.10.213", "token_env": "PVE_TOKEN_HANUMAN"},
+}
 
 def resolve_primary_disk(data_disks, vmid):
     """Return (primary_disk, is_override) for a VM's data disks.
@@ -801,23 +840,54 @@ def hcl_v1plus_entry(vm):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Fetch Proxmox VM config, read-only.")
-    parser.add_argument("--host", default="ashwathama.opstree.net")
-    parser.add_argument("--node", default="op-srv-01")
-    parser.add_argument("--out", default="out/ashwathama_vms_config.csv")
-    parser.add_argument("--disks-out", default="out/ashwathama_vms_disks.csv")
-    parser.add_argument("--nics-out", default="out/ashwathama_vms_nics.csv")
-    parser.add_argument("--tfvars", default="vms.auto.tfvars")
+    parser.add_argument("--site", default=None, choices=sorted(SITES),
+                        help="Site to fetch: ashwathama (default), hercules, hanuman. Sets host, node, token env var and output paths. Hercules and Hanuman need --node, their node names are not known yet and are never guessed.")
+    parser.add_argument("--host", default=None,
+                        help="Proxmox host, overrides the site default. Ashwathama default ashwathama.opstree.net, Hercules 192.168.10.212, Hanuman 192.168.10.213.")
+    parser.add_argument("--node", default=None,
+                        help="Proxmox node, overrides the site default. Ashwathama default op-srv-01. Required for hercules and hanuman until their nodes are discovered.")
+    parser.add_argument("--out", default=None,
+                        help="Config CSV path. Default out/<site>_vms_config.csv.")
+    parser.add_argument("--disks-out", default=None,
+                        help="Disks CSV path. Default out/<site>_vms_disks.csv.")
+    parser.add_argument("--nics-out", default=None,
+                        help="NICs CSV path. Default out/<site>_vms_nics.csv.")
+    parser.add_argument("--tfvars", default=None,
+                        help="v2 tfvars path. Default vms.auto.tfvars for ashwathama, <site>.auto.tfvars for the other sites.")
     parser.add_argument("--tfvars-v1", default=None,
                         help="Also write a v1 schema tfvars file for the terraform/ pack, e.g. vms-v1.auto.tfvars. Uses first data disk and first NIC only.")
     parser.add_argument("--tfvars-v1plus", default=None,
                         help="Also write a v1-plus schema tfvars file, e.g. vms-v1plus.auto.tfvars. v1 fields plus per-VM cpu_type, scsi_hardware, on_boot, started, cpu_numa, cpu_hotplugged, nic_queues, firewall, cdrom_file_id, cdrom_interface, cpu_affinity, description, hotplug, initialization_upgrade, bios, memory_ignore, and a disks list with every data disk (interface, datastore_id, size_gb, file_format, iothread, backup, replicate), plus agent_enabled. v13 schema: same two maps as v12, on_boot and started for templates now come from the live fetch, see v13. v12 schema: the file now carries two maps, vms = {...} and templates = {...}, with the same field set. v11 schema: memory_ignore is added, true only for VM 100. v10 schema: the single disk_gb, datastore_id, file_format, replicate and iothread fields are replaced by the disks list. This is the file the terraform/ pack uses.")
-    parser.add_argument("--inventory-out", default="out/ashwathama_vms_inventory.csv",
-                        help="Reconciliation inventory: one row per listed VM, with VM ID, name, status and template flag.")
-    parser.add_argument("--summary-out", default="out/fetch_summary.json")
-    parser.add_argument("--token-env", default="PVE_TOKEN_ASHWATHAMA")
+    parser.add_argument("--inventory-out", default=None,
+                        help="Reconciliation inventory: one row per listed VM, with VM ID, name, status and template flag. Default out/<site>_vms_inventory.csv.")
+    parser.add_argument("--summary-out", default=None,
+                        help="Summary JSON path. Default out/<site>_fetch_summary.json.")
+    parser.add_argument("--token-env", default=None,
+                        help="Env var holding the API token. Default per site, see SITES: PVE_TOKEN_ASHWATHAMA, PVE_TOKEN_HERCULES, PVE_TOKEN_HANUMAN.")
     parser.add_argument("--tls-verify", action="store_true",
                         help="Verify the TLS certificate. Default is OFF, see the warning printed at start.")
     args = parser.parse_args(argv)
+
+    # v14, --site resolution. No --site means ashwathama, so every
+    # existing command keeps its old defaults. An explicit flag
+    # always wins over the site default. Hercules and Hanuman have
+    # no node in SITES, so they need --node, the node is never
+    # guessed from Ashwathama or from a provider default.
+    site = args.site or "ashwathama"
+    site_cfg = SITES[site]
+    if args.node is None and site_cfg["node"] is None:
+        print(f"Site {site} ({site_cfg['ip']}) node is unknown, it has not been discovered yet. Pass --node <node name>, e.g. python3 fetch.py --site {site} --node <node name>", file=sys.stderr)
+        return 2
+    args.site = site
+    args.host = args.host or site_cfg["host"]
+    args.node = args.node or site_cfg["node"]
+    args.token_env = args.token_env or site_cfg["token_env"]
+    args.out = args.out or f"out/{site}_vms_config.csv"
+    args.disks_out = args.disks_out or f"out/{site}_vms_disks.csv"
+    args.nics_out = args.nics_out or f"out/{site}_vms_nics.csv"
+    args.tfvars = args.tfvars or ("vms.auto.tfvars" if site == "ashwathama" else f"{site}.auto.tfvars")
+    args.inventory_out = args.inventory_out or f"out/{site}_vms_inventory.csv"
+    args.summary_out = args.summary_out or f"out/{site}_fetch_summary.json"
 
     token = os.environ.get(args.token_env, "")
     if not token:
@@ -834,6 +904,7 @@ def main(argv=None):
     base = f"https://{args.host}:8006/api2/json"
 
     summary = {
+        "site": site,
         "host": args.host,
         "node": args.node,
         "tls_verify": verify,
