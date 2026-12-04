@@ -1,46 +1,40 @@
-name: Check Proxmox Connectivity
+name: Terraform Plan, Ashwathama 55 VMs
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
-  workflow_dispatch:
+    paths:
+      - "**.tf"
+      - "**.tfvars"
+      - ".github/workflows/terraform-plan.yml"
 
 jobs:
-  ping-check:
+  plan:
     runs-on: self-hosted
-
+    env:
+      TF_VAR_proxmox_endpoint: ${{ secrets.PROXMOX_ENDPOINT }}
+      TF_VAR_proxmox_api_token: ${{ secrets.PROXMOX_API_TOKEN }}
+    defaults:
+      run:
+        working-directory: terraform
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Ping Ashwathama
-        shell: bash
-        run: |
-          echo "Pinging Ashwathama 192.168.10.211"
-          ping -c 2 192.168.10.211
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.1
 
-      - name: Ping Hercules
-        shell: bash
-        run: |
-          echo "Pinging Hercules 192.168.10.212"
-          ping -c 2 192.168.10.212
+      - name: Terraform fmt check
+        run: terraform fmt -check -diff -recursive
 
-      - name: Ping Hanuman
-        shell: bash
-        run: |
-          echo "Pinging Hanuman 192.168.10.213"
-          ping -c 2 192.168.10.213
+      - name: Terraform init
+        run: terraform init
 
-      - name: Check Proxmox API
-        shell: bash
-        run: |
-          echo "Checking Ashwathama API"
-          curl -k -s https://192.168.10.211:8006/api2/json/version | head -c 200
-          echo ""
-          echo "Checking Hercules API"
-          curl -k -s https://192.168.10.212:8006/api2/json/version | head -c 200
-          echo ""
-          echo "Checking Hanuman API"
-          curl -k -s https://192.168.10.213:8006/api2/json/version | head -c 200
-          echo ""
-          echo "All three ping checks done"
+      - name: Terraform validate
+        run: terraform validate -no-color
+
+      - name: Terraform plan, Ashwathama 55 VMs (no apply)
+        run: terraform plan -no-color
