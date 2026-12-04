@@ -12,6 +12,7 @@ on:
 jobs:
   plan:
     runs-on: self-hosted
+    environment: Ashwathama
     env:
       TF_VAR_proxmox_endpoint: ${{ secrets.PROXMOX_ENDPOINT }}
       TF_VAR_proxmox_api_token: ${{ secrets.PROXMOX_API_TOKEN }}
